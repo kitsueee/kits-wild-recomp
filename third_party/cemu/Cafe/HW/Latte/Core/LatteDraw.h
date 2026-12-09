@@ -1,3 +1,4 @@
 #pragma once
-// stand-in (botw-recomp)
-#include "Cafe/HW/Latte/Core/Latte.h"
+#include "Common/GLInclude/GLInclude.h"
+
+void LatteDraw_cleanupAfterFrame();
