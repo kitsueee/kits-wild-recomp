@@ -65,6 +65,8 @@ add_library(cafe_runtime OBJECT
   runtime/src/settings.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp
+  runtime/src/audio_out.cpp
+  runtime/src/audio_glue.cpp
   runtime/src/cemu_glue.cpp)
 target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
 set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)
@@ -72,7 +74,9 @@ set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)
 # Code taken from Cemu (MPL-2.0, see third_party/cemu/LICENSE.txt)
 file(GLOB CEMU_SOURCES CONFIGURE_DEPENDS
   third_party/cemu/Cafe/HW/Latte/LatteAddrLib/*.cpp
-  third_party/cemu/Cafe/OS/libs/gx2/*.cpp)
+  third_party/cemu/Cafe/OS/libs/gx2/*.cpp
+  third_party/cemu/Cafe/OS/libs/snd_core/*.cpp
+  third_party/cemu/Common/CafeStaticVar.cpp)
 target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
 
 target_link_libraries(cafe_runtime PUBLIC rpxload)

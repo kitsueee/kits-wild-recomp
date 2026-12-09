@@ -2,6 +2,8 @@
 #pragma once
 #include "Common/precompiled.h"
 uint32 PPCCoreCallbackWithArgs(MPTR function, const uint32* args, uint32 count);
+// Calls a guest function on the current thread's guest context (registers already set by the caller).
+void PPCCore_executeCallbackInternal(uint32 functionMPTR);
 template <typename... TArgs> uint32 PPCCoreCallback(MPTR function, TArgs... args) {
     auto conv = [](auto v) -> uint32 {
         using T = std::decay_t<decltype(v)>;

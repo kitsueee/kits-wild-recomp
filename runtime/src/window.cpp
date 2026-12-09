@@ -215,6 +215,8 @@ void samplePad() {
 }
 }
 
+bool windowIsFocused() { return g_window && glfwGetWindowAttrib(g_window, GLFW_FOCUSED) != 0; }
+
 MouseState windowGetMouse() {
     MouseState m;
     m.x = g_mouseX; m.y = g_mouseY;

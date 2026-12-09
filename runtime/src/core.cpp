@@ -286,6 +286,8 @@ void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t idx) {
 }
 
 namespace cafe {
+PPCContext* currentGuestContext() { return t_guestCtx; }
+void setCurrentGuestContext(PPCContext* ctx) { t_guestCtx = ctx; }
 void initGuestBacktraceFilter() { initGuestBacktraceFilterImpl(); }
 void callGuest(PPCContext& ctx, uint32_t func) {
     PPCFunc* f = ppcLookupFunc(func);

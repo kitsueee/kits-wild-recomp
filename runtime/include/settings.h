@@ -36,6 +36,13 @@ struct GraphicsSettings {
     bool shaderPopups   = false; // Cemu's "compiling shaders/pipelines" popups
 };
 
+struct AudioSettings {
+    int  volume = 100;            // 0..100
+    bool mute = false;
+    bool muteInBackground = true; // silent while another window has focus
+    int  channels = 0;            // 0 stereo, 1 5.1 surround, 2 mono (restart to apply)
+};
+
 struct OverlaySettings {
     int  position  = 0;     // 0 off, 1 top left, 2 top right, 3 bottom left, 4 bottom right
     bool fps       = true;
@@ -54,6 +61,7 @@ struct UserSettings {
     ColorSettings color;
     GraphicsSettings graphics;
     OverlaySettings overlay;
+    AudioSettings audio;
     std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
 };
 

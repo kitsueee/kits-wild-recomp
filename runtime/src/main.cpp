@@ -110,6 +110,7 @@ int main(int argc, char** argv) {
     }
     if (!memoryInit()) return 1;
     gx2RuntimeInit();
+    cafe::sndCoreRegister();   // Cemu's AX audio mixer (needs guest memory for its static data)
     installCrashHandler();
     fsSetTitleRoots({(fs::path(base) / "content").string(), (fs::path(update) / "content").string()},
                     dlc.empty() ? "" : (fs::path(dlc) / "content").string());

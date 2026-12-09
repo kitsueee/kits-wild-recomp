@@ -85,6 +85,14 @@ std::string serialize(const UserSettings& s) {
          "fps = " << b(s.overlay.fps) << "\n"
          "drawcalls = " << b(s.overlay.drawcalls) << "\n"
          "vram = " << b(s.overlay.vram) << "\n\n";
+    o << "[audio]\n"
+         "; Volume 0-100\n"
+         "volume = " << s.audio.volume << "\n"
+         "mute = " << b(s.audio.mute) << "\n"
+         "; Silence the game while another window has focus\n"
+         "mute_in_background = " << b(s.audio.muteInBackground) << "\n"
+         "; 0 = stereo, 1 = 5.1 surround, 2 = mono. Takes effect after a restart.\n"
+         "channels = " << s.audio.channels << "\n\n";
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
          "; Mods are applied when the game starts.\n";
@@ -176,6 +184,10 @@ void parse(const std::string& text, UserSettings& out) {
     s.overlay.fps       = getb("overlay.fps", true);
     s.overlay.drawcalls = getb("overlay.drawcalls", false);
     s.overlay.vram      = getb("overlay.vram", false);
+    s.audio.volume = geti("audio.volume", 100, 0, 100);
+    s.audio.mute = getb("audio.mute", false);
+    s.audio.muteInBackground = getb("audio.mute_in_background", true);
+    s.audio.channels = geti("audio.channels", 0, 0, 2);
     s.mods = mods;
     out = s;
 }

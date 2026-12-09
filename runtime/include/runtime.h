@@ -110,6 +110,15 @@ PadState inputGetPad();
 void gpuCaptureRequest();
 void windowDestroy();
 uint32_t currentThreadAddr();
+// Guest context of the current host thread (set while guest code runs; service threads can set it permanently).
+PPCContext* currentGuestContext();
+void setCurrentGuestContext(PPCContext* ctx);
+// Audio (audio_glue.cpp)
+void sndCoreRegister();
+void axFrameTick();
+uint64_t axFrameCount();
+int audioVolumeNow();
+bool windowIsFocused();
 uint32_t currentCoreId();
 uint64_t nsToTicks(uint64_t ns);
 uint64_t ticksToNs(uint64_t ticks);

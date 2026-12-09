@@ -8,6 +8,7 @@ enum UpscalingFilter { kLinearFilter, kBicubicFilter, kBicubicHermiteFilter, kNe
 enum FullscreenScaling { kKeepAspectRatio, kStretch };
 enum class ScreenPosition { kDisabled = 0, kTopLeft, kTopCenter, kTopRight, kBottomLeft, kBottomCenter, kBottomRight };
 enum class AccurateShaderMulOption { False = 0, True = 1 };
+enum AudioChannels { kMono = 0, kStereo, kSurround };
 enum class GraphicAPI { kOpenGL = 0, kVulkan, kMetal };
 
 struct CemuConfig {
@@ -21,6 +22,8 @@ struct CemuConfig {
              bool fps = true, drawcalls = false, cpu_usage = false, cpu_per_core_usage = false, ram_usage = false, vram_usage = false, debug = false; } overlay{};
     struct { ScreenPosition position = ScreenPosition::kTopLeft; uint32 text_color = 0xFFFFFFFF; sint32 text_scale = 100;
              bool controller_profiles = true, controller_battery = false, shader_compiling = true, friends = true; } notification{};
+    AudioChannels tv_channels = kStereo, pad_channels = kStereo;
+    ConfigValue<sint32> tv_volume{50}, pad_volume{0};
     ConfigValue<sint32> upscale_filter{kBicubicFilter};
     ConfigValue<sint32> downscale_filter{kLinearFilter};
     ConfigValue<sint32> fullscreen_scaling{kKeepAspectRatio};

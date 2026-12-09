@@ -4,6 +4,8 @@
 
 class ActiveSettings {
 public:
+    static bool AudioOutputOnlyAux() { return false; }
+public:
     template <typename... TArgs> static fs::path GetUserDataPath(TArgs&&... a) { return GetPath("userdata", std::forward<TArgs>(a)...); }
     template <typename... TArgs> static fs::path GetCachePath(TArgs&&... a) { return GetPath("cache", std::forward<TArgs>(a)...); }
     template <typename... TArgs> static fs::path GetConfigPath(TArgs&&... a) { return GetPath("config", std::forward<TArgs>(a)...); }

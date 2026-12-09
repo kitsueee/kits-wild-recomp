@@ -81,6 +81,8 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
            a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
            a.graphics.shaderPopups == b.graphics.shaderPopups &&
+           a.audio.volume == b.audio.volume && a.audio.mute == b.audio.mute &&
+           a.audio.muteInBackground == b.audio.muteInBackground && a.audio.channels == b.audio.channels &&
            a.overlay.position == b.overlay.position && a.overlay.fps == b.overlay.fps &&
            a.overlay.drawcalls == b.overlay.drawcalls && a.overlay.vram == b.overlay.vram;
 }
@@ -476,11 +478,31 @@ void pageOverlay(UserSettings& n) {
     ImGui::EndDisabled();
 }
 
-void pageAudio() {
-    pageHeader("Audio", nullptr);
-    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
-    ImGui::TextWrapped("Sound isn't implemented yet. Volume and output device settings will appear here once it is.");
-    ImGui::PopStyleColor();
+void pageAudio(UserSettings& n, const UserSettings& atStart) {
+    pageHeader("Audio", "Sound output. Volume changes apply immediately.");
+    rowBegin("Volume", nullptr);
+    {
+        ImGui::PushID("vol");
+        ImGui::SetNextItemWidth(g_controlWidth);
+        ImGui::SliderInt("##v", &n.audio.volume, 0, 100, "%d%%");
+        ImGui::PopID();
+    }
+    rowEnd();
+    rowBegin("Mute", nullptr);
+    toggle("mute", &n.audio.mute);
+    rowEnd();
+    rowBegin("Mute in background", "Silence the game while another window is in front.");
+    toggle("bgmute", &n.audio.muteInBackground);
+    rowEnd();
+    rowBegin("Speakers", "5.1 needs a surround setup in Windows. Restart to apply.");
+    const char* ch[] = {"Stereo", "5.1", "Mono"};
+    segmented("ch", &n.audio.channels, ch, 3, g_controlWidth);
+    rowEnd();
+    if (n.audio.channels != atStart.audio.channels) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextUnformatted("Restart the game to change the speaker setup.");
+        ImGui::PopStyleColor();
+    }
 }
 
 void pageControls() {
@@ -661,7 +683,7 @@ void settingsUiRender() {
             case kGraphics: pageGraphics(n, s_atStart); break;
             case kMods: pageMods(n); break;
             case kOverlay: pageOverlay(n); break;
-            case kAudio: pageAudio(); break;
+            case kAudio: pageAudio(n, s_atStart); break;
             case kControls: pageControls(); break;
             case kAbout: pageAbout(); break;
             }
