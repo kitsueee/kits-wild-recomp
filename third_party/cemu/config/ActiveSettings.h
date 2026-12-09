@@ -17,7 +17,9 @@ public:
     static bool DumpShadersEnabled() { static bool e = getenv("CAFE_DUMP_SHADERS") != nullptr; return e; }
     static bool DumpTexturesEnabled() { return false; }
     static bool ShaderPreventInfiniteLoopsEnabled() { return false; }
-    static bool FlushGPUCacheOnSwap() { return false; }
+    // Cemu enables this only for two Pac-Man titles; CAFE_FLUSH_CACHE_ON_SWAP=1 forces it (re-hash cached
+    // buffer pages every frame) for debugging stale-data issues.
+    static bool FlushGPUCacheOnSwap() { static const bool e = getenv("CAFE_FLUSH_CACHE_ON_SWAP") != nullptr; return e; }
     static bool ForceSamplerRoundToPrecision() { return false; }
     static bool AlphaTestBias() { return false; }
 private:

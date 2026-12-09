@@ -87,6 +87,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 - `GX2SetAlphaToMaskReg`, `GX2InitDepthBufferHiZEnable` and `GX2SetLineWidth` are explicit no-ops, as in Cemu.
 - **Crash reports** now include the game's call stack (guest function addresses) on Windows and Linux, without debug symbols.
 - `cafe-recomp` only rewrites generated files whose content changed, so re-running it doesn't force a full rebuild.
+- The float-register fix didn't change the foliage. New observation: it breaks and fixes itself in waves. Debug switch `CAFE_FLUSH_CACHE_ON_SWAP=1` makes the buffer cache re-check every page it uses each frame. If that stabilises the foliage, the renderer is drawing from stale copies of data the game changed without announcing it.
 - Booting with no save: Cemu also finds no `option.sav`, then moves on after about 7 seconds; my build waits indefinitely. Not a frame-count timeout (90 s headless didn't help). Still being investigated.
 
 ### Parked: grass and trees
