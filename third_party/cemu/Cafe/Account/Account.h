@@ -4,5 +4,5 @@
 class Account {
 public:
     static const Account& GetAccount(uint32) { static Account a; return a; }
-    std::u16string GetMiiName() const { return u"Player"; }
+    std::wstring_view GetMiiName() const { return L"Player"; }
 };

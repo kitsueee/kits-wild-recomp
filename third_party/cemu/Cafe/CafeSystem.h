@@ -8,3 +8,5 @@ inline TitleCompatibility GetForegroundTitleCompatibility() { return TitleCompat
 inline bool IsTitleRunning() { return true; }
 inline std::string GetMlcStoragePath(uint64 titleId) { return fmt::format("mlc01/usr/title/{:08x}/{:08x}", uint32(titleId >> 32), uint32(titleId)); }
 }
+
+extern std::atomic_bool g_isGPUInitFinished;

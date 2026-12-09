@@ -27,6 +27,6 @@ struct CemuConfig {
     ConfigValue<std::string> gpu_capture_dir{""};
     ConfigValue<bool> framebuffer_fetch{true};
     ConfigValue<GraphicAPI> graphic_api{GraphicAPI::kVulkan};
-    ConfigValue<uint64> graphic_device_uuid_lo{0}, graphic_device_uuid_hi{0};
+    std::array<uint8, 16> vk_graphic_device_uuid{};
 };
 CemuConfig& GetConfig();
