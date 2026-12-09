@@ -23,6 +23,7 @@ int main(int argc, char** argv) {
         printf("tail calls       : %zu\n", st.tailCalls);
         printf("switch tables    : %zu\n", st.switchTables);
         printf("fall-throughs    : %zu\n", st.fallthroughs);
+        printf("spin-loop hints  : %zu\n", st.spinHints);
         printf("unresolved direct: %zu\n", st.unresolvedBranches);
         size_t unsup = 0;
         for (auto& [k, v] : st.unsupported) unsup += v;

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -42,6 +43,7 @@ struct Program {
     std::unordered_map<uint32_t, uint32_t> callReloc;      // branch insn -> real target (imports)
     std::unordered_map<uint32_t, std::string> importFunc;  // stub address -> C name
     std::unordered_map<uint32_t, const JumpTable*> tables; // bctr address -> table
+    std::unordered_set<uint32_t> spinHints;                // insert ppcSpinHint() before these instructions
 
     Program(const rpx::Module& mod, const Analysis& an) : m(mod), A(an) {
         TS = A.textStart; TE = A.textEnd;
@@ -63,6 +65,25 @@ struct Program {
         for (auto& imp : m.imports)
             if (!imp.isData) importFunc[imp.stubAddr] = "__imp_" + sanitize(imp.library) + "_" + sanitize(imp.name);
         for (auto& t : A.jumpTables) tables[t.bctrAddr] = &t;
+        findSpinLoops();
+    }
+    // BotW's job-queue workers spin-wait on an empty queue. Cemu patches the two loops to give up the time
+    // slice; we do the same by calling ppcSpinHint() before the instruction Cemu replaces (pattern - 4).
+    // The patterns are matched in the code, so no game-version-specific addresses are hard-coded.
+    void findSpinLoops() {
+        static const uint32_t loopA[] = {0x80E60000, 0x2C070001, 0x4182FFF8, 0x7D003028, 0x2C080000,
+                                         0x4082FFF8, 0x7C00306C, 0x39000001, 0x7D00312D, 0x4082FFE8};
+        static const uint32_t loopB[] = {0x800C0000, 0x2C000001, 0x4182FFF8, 0x7CA06028, 0x2C050000,
+                                         0x4082FFF8, 0x7C00606C, 0x38800001, 0x7C80612D, 0x4082FFE8};
+        for (uint32_t a = TS + 4; a + 40 <= TE; a += 4) {
+            bool mA = true, mB = true;
+            for (int i = 0; i < 10 && (mA || mB); i++) {
+                uint32_t w = word(a + 4 * i);
+                mA = mA && w == loopA[i];
+                mB = mB && w == loopB[i];
+            }
+            if (mA || mB) spinHints.insert(a - 4);
+        }
     }
     uint32_t word(uint32_t a) const {
         const uint8_t* p = &text[a - TS];
@@ -81,6 +102,7 @@ public:
         for (uint32_t pc = F.start; pc < F.end; pc += 4) {
             if (labels.count(pc)) out += fmt("loc_%08X:\n", pc);
             uint32_t w = P.word(pc);
+            if (P.spinHints.count(pc)) { out += "\tppcSpinHint(ctx, base);\n"; st.spinHints++; }
             fallsThrough = !emitInsn(pc, w);
             st.instructions++;
         }
@@ -219,7 +241,7 @@ private:
         // floating point loads/stores
         case 48: case 49: return fldst(w, "{ double v = ppcLoadF32(base, ea); %s.ps0 = v; %s.ps1 = v; }", o == 49);
         case 50: case 51: return fldst(w, "%s.ps0 = ppcLoadF64(base, ea);", o == 51);
-        case 52: case 53: return fldst(w, "ppcStoreF32(base, ea, (float)%s.ps0);", o == 53);
+        case 52: case 53: return fldst(w, "ppcStoreF32(base, ea, %s.ps0);", o == 53);
         case 54: case 55: return fldst(w, "ppcStoreF64(base, ea, %s.ps0);", o == 55);
         case 56: case 57: case 60: case 61: return emitPsq(pc, w);
         case 59: return emitFloat59(pc, w);
@@ -426,8 +448,8 @@ private:
         case 567: return ldstx(w, "{ double v = ppcLoadF32(base, ea); %s.ps0 = v; %s.ps1 = v; }", true, true);
         case 599: return ldstx(w, "%s.ps0 = ppcLoadF64(base, ea);", false, true);
         case 631: return ldstx(w, "%s.ps0 = ppcLoadF64(base, ea);", true, true);
-        case 663: return ldstx(w, "ppcStoreF32(base, ea, (float)%s.ps0);", false, true);
-        case 695: return ldstx(w, "ppcStoreF32(base, ea, (float)%s.ps0);", true, true);
+        case 663: return ldstx(w, "ppcStoreF32(base, ea, %s.ps0);", false, true);
+        case 695: return ldstx(w, "ppcStoreF32(base, ea, %s.ps0);", true, true);
         case 727: return ldstx(w, "ppcStoreF64(base, ea, %s.ps0);", false, true);
         case 759: return ldstx(w, "ppcStoreF64(base, ea, %s.ps0);", true, true);
         case 983: return ldstx(w, "PPC_STORE_U32(ea, (uint32_t)ppcF64Bits(%s.ps0));", false, true); // stfiwx
@@ -587,8 +609,8 @@ private:
                 if (W) L(fmt("%s.ps0 = ppcLoadF32(base, ea); %s.ps1 = 1.0;", f.c_str(), f.c_str()));
                 else L(fmt("%s.ps0 = ppcLoadF32(base, ea); %s.ps1 = ppcLoadF32(base, ea + 4);", f.c_str(), f.c_str()));
             } else {
-                L(fmt("ppcStoreF32(base, ea, (float)%s.ps0);", f.c_str()));
-                if (!W) L(fmt("ppcStoreF32(base, ea + 4, (float)%s.ps1);", f.c_str()));
+                L(fmt("ppcStoreF32(base, ea, %s.ps0);", f.c_str()));
+                if (!W) L(fmt("ppcStoreF32(base, ea + 4, %s.ps1);", f.c_str()));
             }
         } else if (load) L(fmt("ppcPsqLoad(ctx, base, ea, %u, %u, %u);", d, W, I));
         else L(fmt("ppcPsqStore(ctx, base, ea, %u, %u, %u);", d, W, I));
@@ -661,7 +683,15 @@ private:
     }
 };
 
+// Only rewrite files whose content changed, so re-running cafe-recomp doesn't force a full rebuild.
 void writeFile(const std::filesystem::path& p, const std::string& s) {
+    {
+        std::ifstream in(p, std::ios::binary);
+        if (in) {
+            std::string old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (old == s) return;
+        }
+    }
     std::ofstream(p, std::ios::binary).write(s.data(), s.size());
 }
 

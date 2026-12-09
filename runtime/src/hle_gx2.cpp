@@ -408,6 +408,11 @@ static uint64 GX2GPUTimeToCPUTime(uint64) { return 0; }
 static void GX2SampleTopGPUCycle(uint64be* out) { if (out) *out = ppcReadTimebase(); }
 static void GX2SampleBottomGPUCycle(uint64be* out) { if (out) *out = 0xFFFFFFFFFFFFFFFFull; }
 static uint32 GX2TempGetGPUVersion() { return 2; }
+// Left as no-ops, like Cemu: Hi-Z is only a speed optimisation, line width only affects line primitives,
+// and Cemu's renderer ignores alpha-to-mask too.
+static void GX2SetAlphaToMaskReg(void*) {}
+static void GX2InitDepthBufferHiZEnable(void*, uint32) {}
+static void GX2SetLineWidth(float) {}
 // GX2Init: set up the shared flip/vsync area and tell the GPU core that GX2 is ready.
 static void GX2Init(MEMPTR<void>) {
     if (LatteGPUState.sharedAreaAddr == MPTR_NULL) {
@@ -484,6 +489,9 @@ struct Gx2Registration {
         cafeExportRegister("gx2", GX2Flush, LogType::GX2);
         cafeExportRegister("gx2", GX2SetGPUFence, LogType::GX2);
         cafeExportRegister("gx2", GX2SetEventCallback, LogType::GX2);
+        cafeExportRegister("gx2", GX2SetAlphaToMaskReg, LogType::GX2);
+        cafeExportRegister("gx2", GX2InitDepthBufferHiZEnable, LogType::GX2);
+        cafeExportRegister("gx2", GX2SetLineWidth, LogType::GX2);
         cafeExportRegister("gx2", GX2GPUTimeToCPUTime, LogType::GX2);
         cafeExportRegister("gx2", GX2SampleTopGPUCycle, LogType::GX2);
         cafeExportRegister("gx2", GX2SampleBottomGPUCycle, LogType::GX2);

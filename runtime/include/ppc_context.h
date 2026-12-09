@@ -82,9 +82,25 @@ void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t importIndex);
 #define PPC_STORE_U32(a, v) (*(volatile uint32_t*)PPC_MEM(a) = PPC_BSWAP32((uint32_t)(v)))
 #define PPC_STORE_U64(a, v) (*(volatile uint64_t*)PPC_MEM(a) = PPC_BSWAP64((uint64_t)(v)))
 
-inline float ppcLoadF32(uint8_t* base, uint32_t a) { uint32_t v = PPC_LOAD_U32(a); float f; memcpy(&f, &v, 4); return f; }
+// Single <-> double conversion as the Espresso does it for lfs/stfs: NaN bit patterns (including
+// signaling NaNs) pass through unchanged. A C++ float/double conversion would quiet signaling NaNs and
+// flip a bit, corrupting packed data (colours, normals, integers) that games copy through FPRs.
+inline double ppcF32BitsToF64(uint32_t v) {
+    if ((v & 0x7F800000u) == 0x7F800000u && (v & 0x007FFFFFu)) {
+        uint64_t d = (uint64_t(v >> 31) << 63) | (0x7FFull << 52) | (uint64_t(v & 0x007FFFFFu) << 29);
+        double r; memcpy(&r, &d, 8); return r;
+    }
+    float f; memcpy(&f, &v, 4); return double(f);
+}
+inline uint32_t ppcF64ToF32Bits(double d) {
+    uint64_t b; memcpy(&b, &d, 8);
+    if ((b & 0x7FF0000000000000ull) == 0x7FF0000000000000ull && (b & 0x000FFFFFFFFFFFFFull))
+        return uint32_t(b >> 63) << 31 | 0x7F800000u | uint32_t((b >> 29) & 0x007FFFFFu);
+    float f = float(d); uint32_t v; memcpy(&v, &f, 4); return v;
+}
+inline double ppcLoadF32(uint8_t* base, uint32_t a) { return ppcF32BitsToF64(PPC_LOAD_U32(a)); }
 inline double ppcLoadF64(uint8_t* base, uint32_t a) { uint64_t v = PPC_LOAD_U64(a); double d; memcpy(&d, &v, 8); return d; }
-inline void ppcStoreF32(uint8_t* base, uint32_t a, float f) { uint32_t v; memcpy(&v, &f, 4); PPC_STORE_U32(a, v); }
+inline void ppcStoreF32(uint8_t* base, uint32_t a, double d) { PPC_STORE_U32(a, ppcF64ToF32Bits(d)); }
 inline void ppcStoreF64(uint8_t* base, uint32_t a, double d) { uint64_t v; memcpy(&v, &d, 8); PPC_STORE_U64(a, v); }
 
 // ---- integer helpers ----
@@ -123,6 +139,8 @@ PPCFunc* ppcLookupFunc(uint32_t guestAddr);
 void ppcTrap(PPCContext& ctx, uint8_t* base, uint32_t pc);
 void ppcSyscall(PPCContext& ctx, uint8_t* base, uint32_t pc);
 uint64_t ppcReadTimebase();
+// Inserted by the recompiler into BotW's job-queue spin loops (as Cemu does): yields while the queue is empty.
+void ppcSpinHint(PPCContext& ctx, uint8_t* base);
 // Quantized paired-single load/store for GQR != 0 (rare path).
 void ppcPsqLoad(PPCContext& ctx, uint8_t* base, uint32_t ea, uint32_t fd, uint32_t w, uint32_t gqrIndex);
 void ppcPsqStore(PPCContext& ctx, uint8_t* base, uint32_t ea, uint32_t fs, uint32_t w, uint32_t gqrIndex);

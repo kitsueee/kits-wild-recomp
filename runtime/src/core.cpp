@@ -1,5 +1,6 @@
 // Guest memory, function lookup, HLE dispatch, CPU helpers, logging, crash reporting.
 #include "runtime.h"
+#include <thread>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -144,6 +145,14 @@ void ppcTrap(PPCContext& ctx, uint8_t*, uint32_t pc) {
 }
 void ppcSyscall(PPCContext&, uint8_t*, uint32_t pc) { log(Log::Warn, "syscall at %08X ignored", pc); }
 
+// Same condition as Cemu's hleExport_breathOfTheWild_busyLoop: r24 points at the job queue
+// (+0x7C pending count, +0x80 active flag), r22 != 0 means the worker has its own reason to keep going.
+void ppcSpinHint(PPCContext& ctx, uint8_t* base) {
+    uint32_t pending = PPC_LOAD_U32(ctx.r[24] + 0x7C);
+    uint8_t active = PPC_LOAD_U8(ctx.r[24] + 0x80);
+    if (!(active == 0 || ctx.r[22] != 0 || pending > 0)) std::this_thread::yield();
+}
+
 uint64_t ppcReadTimebase() {
     // Espresso timebase: bus clock 248.625 MHz / 4 = 62.15625 MHz
     using namespace std::chrono;
@@ -179,7 +188,7 @@ void ppcPsqStore(PPCContext& ctx, uint8_t* base, uint32_t ea, uint32_t fs, uint3
         case 5: PPC_STORE_U16(a, uint16_t(q(v, 0, 65535))); break;
         case 6: PPC_STORE_U8(a, uint8_t(int8_t(q(v, -128, 127)))); break;
         case 7: PPC_STORE_U16(a, uint16_t(int16_t(q(v, -32768, 32767)))); break;
-        default: ppcStoreF32(base, a, float(v)); break;
+        default: ppcStoreF32(base, a, v); break;
         }
     };
     uint32_t sz = (type == 4 || type == 6) ? 1 : (type == 5 || type == 7) ? 2 : 4;
@@ -226,14 +235,18 @@ void dumpImportStats() {
 // CAFE_BT=name1,name2[,...] prints the guest call stack for the first CAFE_BT_COUNT (default 3) calls of each import.
 static std::vector<uint8_t>* g_btImports = nullptr;
 static uint32_t g_btLimit = 3;
+// The live guest context of this thread (every translated function on a thread shares one PPCContext);
+// lets the crash handler print the game's call stack on any platform, without debug symbols.
+static thread_local PPCContext* t_guestCtx = nullptr;
 static void guestBacktrace(PPCContext& ctx, const char* what) {
     std::string line;
     char buf[16];
     snprintf(buf, sizeof buf, "%08X", ctx.lr); line += buf;
     uint32_t sp = ctx.r[1];
-    for (int i = 0; i < 24 && sp && sp < 0xF0000000u; i++) {
+    // stacks live in the MEM2 heap; never read outside it (this also runs inside the crash handler)
+    for (int i = 0; i < 24 && sp >= 0x10000000u && sp < 0x50000000u - 8; i++) {
         uint32_t back = rd32(sp);
-        if (!back || back <= sp) break;
+        if (!back || back <= sp || back >= 0x50000000u - 8) break;
         uint32_t lr = rd32(back + 4);
         if (!lr) break;
         snprintf(buf, sizeof buf, " <- %08X", lr); line += buf;
@@ -264,6 +277,7 @@ static void initGuestBacktraceFilterImpl() {
 void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t idx) {
     (*g_importCalls)[idx]++;
     t_lastHle = g_importNames[idx].c_str();
+    t_guestCtx = &ctx;
     if (g_traceHle) log(Log::Hle, "%s(%08X, %08X, %08X, %08X) lr=%08X", t_lastHle, ctx.r[3], ctx.r[4], ctx.r[5], ctx.r[6], ctx.lr);
     if (g_btImports && (*g_btImports)[idx] && (*g_importCalls)[idx] <= g_btLimit) guestBacktrace(ctx, t_lastHle);
     if (HleFunc f = g_importTable[idx]) { f(ctx, base); return; }
@@ -276,9 +290,12 @@ void initGuestBacktraceFilter() { initGuestBacktraceFilterImpl(); }
 void callGuest(PPCContext& ctx, uint32_t func) {
     PPCFunc* f = ppcLookupFunc(func);
     if (!f) ppcUnresolvedCall(ctx, func, 0);
+    PPCContext* prevCtx = t_guestCtx;
+    t_guestCtx = &ctx;
     uint32_t savedLr = ctx.lr;
     f(ctx, g_base);
     ctx.lr = savedLr;
+    t_guestCtx = prevCtx;
 }
 
 // ------------------------------------------------------------------ crash reporting
@@ -288,6 +305,13 @@ static void reportFault(const void* hostAddr) {
         log(Log::Error, "guest memory fault at guest address %08X (last HLE call: %s)", uint32_t(a - b), t_lastHle ? t_lastHle : "-");
     else
         log(Log::Error, "host memory fault at %p (last HLE call: %s)", hostAddr, t_lastHle ? t_lastHle : "-");
+    if (t_guestCtx) {
+        // guest call stack: the game functions that were running, innermost first (addresses in U-King.rpx)
+        log(Log::Error, "guest registers: lr %08X sp %08X r3 %08X r4 %08X", t_guestCtx->lr, t_guestCtx->r[1], t_guestCtx->r[3], t_guestCtx->r[4]);
+        guestBacktrace(*t_guestCtx, "crash: guest call stack");
+    } else {
+        log(Log::Error, "no guest context on this thread (crash outside game code)");
+    }
     dumpImportStats();
 }
 #ifdef _WIN32

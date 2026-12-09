@@ -81,6 +81,14 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **F9 frame capture** (debugging): writes every draw of the next frame to `capture/capture_NNN.txt`. For each draw it records the shader IDs, vertex buffers and vertex-shader uniforms, with the first values and counts of NaN, infinite and huge values. Captures come from game memory and stay on the user's machine.
 - Save thumbnails (`caption.jpg`) don't show yet. The game decodes them itself and only reads them when a save list is shown; still to investigate.
 
+### Recompiler and runtime fixes
+- **Float registers keep exact bits.** `lfs`/`stfs` now pass every 32-bit pattern through unchanged, including signaling NaNs, as the Espresso does. Before, x86's float↔double conversion flipped a bit in such patterns, corrupting packed data (colours, normals, flags) that the game copies through float registers. The game code must be regenerated with `cafe-recomp`. New `float_bits` test.
+- **Spin-loop hint.** BotW's job-queue workers spin on an empty queue. As in Cemu, they now yield instead of burning a core. The recompiler finds the loop by its instruction pattern (one match in v1.5.0) and inserts a call to `ppcSpinHint`.
+- `GX2SetAlphaToMaskReg`, `GX2InitDepthBufferHiZEnable` and `GX2SetLineWidth` are explicit no-ops, as in Cemu.
+- **Crash reports** now include the game's call stack (guest function addresses) on Windows and Linux, without debug symbols.
+- `cafe-recomp` only rewrites generated files whose content changed, so re-running it doesn't force a full rebuild.
+- Booting with no save: Cemu also finds no `option.sav`, then moves on after about 7 seconds; my build waits indefinitely. Not a frame-count timeout (90 s headless didn't help). Still being investigated.
+
 ### Parked: grass and trees
 - Vegetation still glitches in gameplay: blades and branches stretch towards the sky and move erratically.
 - What's known:
