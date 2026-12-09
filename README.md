@@ -1,5 +1,7 @@
 # kits-wild-recomp
 
+Being transparent, this project is made mainly with the use of Claude.
+
 A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath of the Wild* into a native PC program. The game's PowerPC code is translated ahead of time into C++ and compiled for x86-64; Cafe OS (the Wii U operating system) is reimplemented on the host, reusing parts of [Cemu](https://github.com/cemu-project/Cemu).
 
 **You must supply your own dumped copy of the game** (base game + update, DLC optional). This repository contains no game code, no game assets and no generated code, and will not help obtain them.
