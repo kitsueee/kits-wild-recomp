@@ -174,6 +174,19 @@ The project went from nothing to the recompiled game booting and rendering into 
   - wrong file or save error codes, async file calls;
   - the clock rate, alarms, lock failures and heap exhaustion.
 
+### Next (planned)
+1. **Code patches and FPS++** (about 2 sessions):
+   - read Cemu `rules.txt` presets and `patch_*.asm` files from mods;
+   - assemble them (PowerPC);
+   - apply the edits and translate their code caves as extra functions when recompiling;
+   - connect calls to system functions;
+   - lift the 30 fps cap (60/120/144/240/360/uncapped in the menu).
+   The user's own FPS++ pack is read from their PC; nothing from it is committed.
+2. **Shaders ahead of time** (2-3 sessions): the world shaders are 9 Yaz0-compressed BFSHA (v4.5) archives in the update's `Pack/Bootup_Graphics.pack`.
+   - Extract every vertex and pixel program from them.
+   - Take the draw-time settings (vertex layout, render target formats) from the local shader cache.
+   - Translate the programs into the local cache on first launch.
+
 ### Next
 - Build and run the renderer branch on Windows with the RTX 3070 Ti.
 - Controller input, so the menu can be used (milestone 3).
