@@ -99,6 +99,9 @@ int  mainThreadResult();
 // window (window.cpp)
 bool windowCreate(int width, int height, const char* title);
 bool windowPump();
+// GamePad input sampled by windowPump (keyboard + first connected controller); VPAD button bits
+struct PadState { uint32_t buttons = 0; float lx = 0, ly = 0, rx = 0, ry = 0; };
+PadState inputGetPad();
 void windowDestroy();
 uint32_t currentThreadAddr();
 uint32_t currentCoreId();

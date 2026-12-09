@@ -66,6 +66,11 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Running at higher frame rates and correct speed needs timing patches, as Cemu's FPS++ does. That's now on the checklist.
 - `GX2GetSwapStatus` now reports the last swap-request time for both timestamps, as in Cemu.
 
+### Input
+- The game reads a Wii U GamePad driven by the keyboard and the first connected controller. Buttons and sticks work; touch and motion are not mapped yet. Controls are in the README.
+- Tested in the cloud: pressing Down at the title screen moves the menu cursor.
+- `CAFE_INPUT_DEBUG=1` logs input changes; `CAFE_INPUT_ALWAYS=1` keeps input active when the window isn't focused.
+
 ### Noted for later (requested)
 - Frame rates up to 360 fps at correct speed.
 - Shaders without pre-built Vulkan pipelines, to avoid compile stutter.

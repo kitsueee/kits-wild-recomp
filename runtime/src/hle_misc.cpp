@@ -26,11 +26,24 @@ HLE_FUNC(proc_ui, ProcUIShutdown) {}
 
 // ------------------------------------------------------------------ GamePad (vpad): connected, nothing pressed yet
 // VPADRead(chan, VPADStatus* buffers, count, s32* error) -> samples written
+// VPADStatus (0xAC bytes, big-endian): +0 hold, +4 trigger, +8 release, +0x0C left stick (x, y),
+// +0x14 right stick, +0x50 error, +0x52 touch, +0xA1 battery. Input comes from the window (keyboard
+// and controller); trigger/release are the edges since the previous read.
+namespace { std::mutex g_vpadMutex; uint32_t g_vpadPrevHold = 0; }
+static void wrf32(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); wr32(a, u); }
 HLE_FUNC(vpad, VPADRead) {
     uint32_t chan = ARG(0), buf = ARG(1), count = ARG(2), err = ARG(3);
     if (chan != 0 || !count) { if (err) wr32(err, uint32_t(-2)); RET(0); }
+    PadState p = inputGetPad();
+    uint32_t prev;
+    { std::lock_guard<std::mutex> lk(g_vpadMutex); prev = g_vpadPrevHold; g_vpadPrevHold = p.buttons; }
     memset(gptr(buf), 0, 0xAC);
-    wr8(buf + 0xA0, 0xC0);          // battery: full
+    wr32(buf + 0x00, p.buttons);
+    wr32(buf + 0x04, p.buttons & ~prev);
+    wr32(buf + 0x08, prev & ~p.buttons);
+    wrf32(buf + 0x0C, p.lx); wrf32(buf + 0x10, p.ly);
+    wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
+    wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
     RET(1);
 }

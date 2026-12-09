@@ -6,7 +6,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 43 of 68 checklist items done (63%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 45 of 68 checklist items done (66%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -56,7 +56,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [ ] Thread priority and core scheduling accuracy
 - [ ] Audio output (`snd_core`/AX voice mixing): currently silent
 - [ ] Movie playback (`h264`)
-- [ ] GamePad input mapped to keyboard / controller
+- [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
 - [ ] Touch screen and gyro (optional)
 - [ ] Wii Remote / Pro Controller (optional)
 - [ ] amiibo (optional)
@@ -90,7 +90,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
 - [x] Milestone 2: first image visible in a window (BotW has no Nintendo logo; it goes straight to the title screen)
-- [ ] Milestone 3: title screen with working input
+- [x] Milestone 3: title screen with working input
 - [ ] Milestone 4: in-game and playable
 - [ ] Milestone 5: playable start to finish
 
@@ -104,6 +104,24 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 | `third_party/cemu/` | Code taken from Cemu (MPL-2.0), unmodified unless marked |
 | `tools/` | `rpxinfo`, instruction statistics, boundary checker |
 | `tests/` | Tests using synthetic executables (no game data) |
+
+## Controls
+
+The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and others) maps by button label: A is A, B is B, and so on. LB/RB are L/R, the triggers are ZL/ZR, View/Select is −, Menu/Start is +.
+
+| GamePad | Keyboard |
+|---|---|
+| Left stick | W A S D |
+| Right stick | I J K L |
+| D-pad | Arrow keys |
+| A / B | Enter / Backspace |
+| X / Y | X / Y |
+| L / R | Q / E |
+| ZL / ZR | 1 / 3 |
+| + / − | P / M |
+| Stick clicks (L / R) | F / H |
+
+Input is ignored while the game window isn't focused.
 
 ## Building (Windows)
 
