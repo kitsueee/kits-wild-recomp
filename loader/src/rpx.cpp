@@ -143,6 +143,11 @@ void Module::parseImportsExports() {
         imp.stubAddr = sym.value;
         imports.push_back(std::move(imp));
     }
+    std::vector<uint32_t> dataStubs;
+    for (auto& i : imports) if (i.isData) dataStubs.push_back(i.stubAddr);
+    std::sort(dataStubs.begin(), dataStubs.end());
+    for (size_t k = 0; k < dataStubs.size(); k++)
+        dataImportSlot[dataStubs[k]] = DATA_IMPORT_BASE + uint32_t(k) * DATA_IMPORT_STRIDE;
     // Exports: SHT_RPL_EXPORTS = {u32 count, u32 signature, {u32 addr, u32 nameOff}[count], strings}
     for (auto& s : sections) {
         if (s.type != SHT_RPL_EXPORTS || s.data.size() < 8) continue;
@@ -195,6 +200,13 @@ void Module::parseFileInfo() {
         hasFileInfo = true;
         break;
     }
+}
+
+uint32_t Module::relocTarget(const Relocation& r) const {
+    uint32_t s = r.symbolIndex < symbols.size() ? symbols[r.symbolIndex].value : 0;
+    auto it = dataImportSlot.find(s);
+    if (it != dataImportSlot.end()) s = it->second;
+    return s + uint32_t(r.addend);
 }
 
 const Section* Module::findSection(const std::string& name) const {

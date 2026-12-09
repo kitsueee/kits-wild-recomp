@@ -59,6 +59,17 @@ using PPCFunc = void(PPCContext& ctx, uint8_t* base);
 #define PPC_FUNC(x) void x(PPCContext& __restrict ctx, uint8_t* base)
 #define PPC_EXTERN_FUNC(x) extern PPC_FUNC(x)
 #define PPC_WEAK_FUNC(x) PPC_WEAK PPC_FUNC(x)
+// Generated functions. Define PPC_ENABLE_HOOKS to make them weak so the runtime
+// can replace individual game functions (needs a linker with weak symbol support).
+#ifdef PPC_ENABLE_HOOKS
+#define PPC_HOOKABLE_FUNC(x) PPC_WEAK_FUNC(x)
+#else
+#define PPC_HOOKABLE_FUNC(x) PPC_FUNC(x)
+#endif
+
+struct PPCImportInfo { const char* library; const char* name; uint32_t address; };
+// HLE dispatch: called by generated import entry points with the import's index
+void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t importIndex);
 
 // ---- memory: guest address space is mapped 1:1 at `base` ----
 #define PPC_MEM(a) (base + (uint32_t)(a))

@@ -1,5 +1,8 @@
 build/
+build-*/
 # generated game code: never commit
 ppc/
 private/
+save/
 *.rpx
+__pycache__/

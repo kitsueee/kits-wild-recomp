@@ -33,6 +33,12 @@ constexpr uint32_t SHF_RPL_COMPRESSED = 0x08000000;
 
 constexpr uint32_t FILEINFO_MAGIC    = 0xCAFE0402;
 
+// Where data imports (e.g. MEMAllocFromDefaultHeap, _iob) live in guest memory.
+// Each gets its own 4 KiB slot in a runtime-private area, shared by the
+// recompiler (baked into code) and the runtime (populates the values).
+constexpr uint32_t DATA_IMPORT_BASE   = 0x0E000000;
+constexpr uint32_t DATA_IMPORT_STRIDE = 0x1000;
+
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 
 struct Section {
@@ -110,6 +116,11 @@ public:
     std::vector<Export> exports;
     FileInfo fileInfo;
     bool hasFileInfo = false;
+
+    // data import stub address -> runtime slot address (see DATA_IMPORT_BASE)
+    std::map<uint32_t, uint32_t> dataImportSlot;
+    // S + A for a relocation, with data imports redirected to their slots
+    uint32_t relocTarget(const Relocation& r) const;
 
     const Section* findSection(const std::string& name) const;
     const Section* sectionContaining(uint32_t addr) const;
