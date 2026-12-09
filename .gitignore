@@ -1,1 +1,5 @@
 build/
+# generated game code: never commit
+ppc/
+private/
+*.rpx

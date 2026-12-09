@@ -37,3 +37,6 @@ target_link_libraries(cafe_analyse PUBLIC rpxload)
 
 add_executable(cafe-analyse recompiler/src/analyse_main.cpp)
 target_link_libraries(cafe-analyse PRIVATE cafe_analyse)
+
+add_executable(cafe-recomp recompiler/src/codegen.cpp recompiler/src/recomp_main.cpp)
+target_link_libraries(cafe-recomp PRIVATE cafe_analyse)
