@@ -187,6 +187,12 @@ The project went from nothing to the recompiled game booting and rendering into 
    - Take the draw-time settings (vertex layout, render target formats) from the local shader cache.
    - Translate the programs into the local cache on first launch.
 
+3. **True mouse look** (1-2 sessions; requested):
+   - Find the game function that turns the right-stick value into camera rotation, by tracing reads of the right stick from VPADRead.
+   - Add mouse movement to the camera angles there, as code inserted at recompile time. Leave menus, cutscenes and special cameras unchanged.
+   - For aiming, feed mouse movement into the GamePad gyro data, so the game's own motion aiming gives 1:1 bow and scope aim.
+   - Settings: on/off, sensitivity, invert; the cursor is captured while playing.
+
 ### Next
 - Build and run the renderer branch on Windows with the RTX 3070 Ti.
 - Controller input, so the menu can be used (milestone 3).
