@@ -67,7 +67,7 @@ target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
 set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)
 
 # Code taken from Cemu (MPL-2.0, see third_party/cemu/LICENSE.txt)
-file(GLOB CEMU_SOURCES
+file(GLOB CEMU_SOURCES CONFIGURE_DEPENDS
   third_party/cemu/Cafe/HW/Latte/LatteAddrLib/*.cpp
   third_party/cemu/Cafe/OS/libs/gx2/*.cpp)
 target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
@@ -133,7 +133,7 @@ add_library(imgui_core STATIC
 target_include_directories(imgui_core PUBLIC ${imgui_SOURCE_DIR})
 
 # Cemu's renderer (MPL-2.0): GPU core, shader decompiler, Vulkan backend
-file(GLOB_RECURSE CEMU_RENDERER_SOURCES
+file(GLOB_RECURSE CEMU_RENDERER_SOURCES CONFIGURE_DEPENDS
   third_party/cemu/Cafe/HW/Latte/Core/*.cpp
   third_party/cemu/Cafe/HW/Latte/Common/*.cpp
   third_party/cemu/Cafe/HW/Latte/LegacyShaderDecompiler/*.cpp
@@ -196,7 +196,7 @@ if(PPC_DIR)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Generated code needs Clang (on Windows: configure with -T ClangCL)")
   endif()
-  file(GLOB PPC_SOURCES "${PPC_DIR}/ppc_*.cpp")
+  file(GLOB PPC_SOURCES CONFIGURE_DEPENDS "${PPC_DIR}/ppc_*.cpp")
   add_executable(botw ${PPC_SOURCES})
   target_include_directories(botw PRIVATE ${PPC_DIR})
   target_link_libraries(botw PRIVATE cafe_runtime)
