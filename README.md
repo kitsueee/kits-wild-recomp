@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 52 of 74 checklist items done (70%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 53 of 75 checklist items done (71%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -78,6 +78,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Fewer shader stutters: pipelines fast-linked from reusable parts (VK_EXT_graphics_pipeline_library), full pipelines as fallback
 - [ ] Shaders translated ahead of time from the user's own game files
 - [x] Settings file (`settings.ini`, live reload): colour adjustments
+- [x] In-game settings menu (F1): display, colour, graphics, overlay, controls
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct
@@ -130,6 +131,14 @@ The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and o
 | Stick clicks (L / R) | F / H |
 
 Input is ignored while the game window isn't focused.
+
+| Key | What |
+|---|---|
+| F1 | Settings menu (mouse; F1 or Esc closes it) |
+| F11 | Fullscreen on/off |
+| F9 | One-frame GPU capture (debugging) |
+
+Settings are saved to `settings.ini` in the folder the game is started from.
 
 ## Building (Windows)
 

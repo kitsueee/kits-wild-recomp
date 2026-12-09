@@ -1,7 +1,6 @@
 // settings.ini: simple "key = value" file with [sections] and ';' or '#' comments.
 #include "settings.h"
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -18,29 +17,6 @@ namespace {
 
 const char* kFileName = "settings.ini";
 
-const char* kDefaultFile =
-R"(; Settings for the BotW recompilation.
-; Edit and save while the game is running - changes apply within a second.
-; Delete this file to get the defaults back.
-
-[color]
-; Overall brightness. 1.0 = unchanged, 1.1 = 10% brighter, 0.9 = 10% darker.
-brightness = 1.0
-; Contrast around mid-grey. 1.0 = unchanged.
-contrast = 1.0
-; Colourfulness. 0 = black and white, 1.0 = unchanged, 1.2 = more colourful.
-saturation = 1.0
-; Gamma. Above 1.0 lifts dark areas, below 1.0 deepens them. 1.0 = unchanged.
-gamma = 1.0
-; Colour temperature. Negative = cooler/bluer, positive = warmer/more orange. 0 = unchanged.
-; Try -0.1 to -0.3 if the image looks too orange.
-warmth = 0.0
-; Per-channel strength. 1.0 = unchanged.
-red = 1.0
-green = 1.0
-blue = 1.0
-)";
-
 std::mutex s_mtx;
 UserSettings s_settings;
 std::filesystem::file_time_type s_lastWrite{};
@@ -54,7 +30,60 @@ std::string trim(const std::string& s) {
     return s.substr(b, e - b + 1);
 }
 
-float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+template<typename T> T clampv(T v, T lo, T hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+std::string fmtf(float v) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%.3f", v);
+    std::string s = buf;
+    while (s.size() > 3 && s.back() == '0' && s[s.size() - 2] != '.') s.pop_back();
+    return s;
+}
+
+std::string serialize(const UserSettings& s) {
+    std::ostringstream o;
+    auto b = [](bool v) { return v ? "true" : "false"; };
+    o << "; Settings for the BotW recompilation.\n"
+         "; Easiest to change in the game: press F1 for the settings menu.\n"
+         "; You can also edit this file while the game is running - changes apply within a second.\n"
+         "; Delete this file to get the defaults back.\n\n";
+    o << "[display]\n"
+         "; true = borderless fullscreen (F11 toggles it in the game)\n"
+         "fullscreen = " << b(s.display.fullscreen) << "\n"
+         "; 0 = off (no frame limit from the monitor), 1 = on, 2 = mailbox (on, lower latency)\n"
+         "vsync = " << s.display.vsync << "\n"
+         "; Filter when the image is scaled up / down to the window: 0 bilinear, 1 bicubic, 2 bicubic hermite, 3 nearest (sharp pixels)\n"
+         "upscale_filter = " << s.display.upscaleFilter << "\n"
+         "downscale_filter = " << s.display.downscaleFilter << "\n"
+         "; false = keep 16:9 with black bars, true = stretch to the window\n"
+         "stretch = " << b(s.display.stretch) << "\n\n";
+    o << "[color]\n"
+         "; Applied to the final image. 1.0 (or 0 for warmth) = unchanged.\n"
+         "; brightness: 1.1 = 10% brighter. contrast: around mid-grey. saturation: 0 = black and white.\n"
+         "; gamma: above 1.0 lifts dark areas. warmth: negative = cooler/bluer, positive = more orange.\n"
+         "brightness = " << fmtf(s.color.brightness) << "\n"
+         "contrast = " << fmtf(s.color.contrast) << "\n"
+         "saturation = " << fmtf(s.color.saturation) << "\n"
+         "gamma = " << fmtf(s.color.gamma) << "\n"
+         "warmth = " << fmtf(s.color.warmth) << "\n"
+         "red = " << fmtf(s.color.red) << "\n"
+         "green = " << fmtf(s.color.green) << "\n"
+         "blue = " << fmtf(s.color.blue) << "\n\n";
+    o << "[graphics]\n"
+         "; Build pipelines from reusable parts (less shader stutter). Takes effect after a restart.\n"
+         "fast_pipelines = " << b(s.graphics.fastPipelines) << "\n"
+         "; true = never skip drawing something while its shader compiles (objects never pop in, but may stutter)\n"
+         "wait_for_shaders = " << b(s.graphics.waitForShaders) << "\n"
+         "; Show the \"compiling shaders / pipelines\" popups\n"
+         "shader_popups = " << b(s.graphics.shaderPopups) << "\n\n";
+    o << "[overlay]\n"
+         "; Stats overlay: 0 off, 1 top left, 2 top right, 3 bottom left, 4 bottom right\n"
+         "position = " << s.overlay.position << "\n"
+         "fps = " << b(s.overlay.fps) << "\n"
+         "drawcalls = " << b(s.overlay.drawcalls) << "\n"
+         "vram = " << b(s.overlay.vram) << "\n";
+    return o.str();
+}
 
 void parse(const std::string& text, UserSettings& out) {
     std::unordered_map<std::string, std::string> kv;   // "section.key" -> value
@@ -63,7 +92,11 @@ void parse(const std::string& text, UserSettings& out) {
     while (std::getline(in, line)) {
         line = trim(line);
         if (line.empty() || line[0] == ';' || line[0] == '#') continue;
-        if (line.front() == '[' && line.back() == ']') { section = trim(line.substr(1, line.size() - 2)); continue; }
+        if (line.front() == '[' && line.back() == ']') {
+            section = trim(line.substr(1, line.size() - 2));
+            for (auto& ch : section) ch = (char)tolower((unsigned char)ch);
+            continue;
+        }
         size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
         std::string key = trim(line.substr(0, eq));
@@ -71,7 +104,6 @@ void parse(const std::string& text, UserSettings& out) {
         size_t c = val.find_first_of(";#");
         if (c != std::string::npos) val = trim(val.substr(0, c));
         for (auto& ch : key) ch = (char)tolower((unsigned char)ch);
-        for (auto& ch : section) ch = (char)tolower((unsigned char)ch);
         kv[section + "." + key] = val;
     }
     auto getf = [&](const char* k, float def, float lo, float hi) {
@@ -80,9 +112,31 @@ void parse(const std::string& text, UserSettings& out) {
         char* end = nullptr;
         float v = strtof(it->second.c_str(), &end);
         if (end == it->second.c_str()) return def;
-        return clampf(v, lo, hi);
+        return clampv(v, lo, hi);
+    };
+    auto geti = [&](const char* k, int def, int lo, int hi) {
+        auto it = kv.find(k);
+        if (it == kv.end()) return def;
+        char* end = nullptr;
+        long v = strtol(it->second.c_str(), &end, 10);
+        if (end == it->second.c_str()) return def;
+        return clampv((int)v, lo, hi);
+    };
+    auto getb = [&](const char* k, bool def) {
+        auto it = kv.find(k);
+        if (it == kv.end()) return def;
+        std::string v = it->second;
+        for (auto& ch : v) ch = (char)tolower((unsigned char)ch);
+        if (v == "true" || v == "1" || v == "yes" || v == "on") return true;
+        if (v == "false" || v == "0" || v == "no" || v == "off") return false;
+        return def;
     };
     UserSettings s;
+    s.display.fullscreen      = getb("display.fullscreen", false);
+    s.display.vsync           = geti("display.vsync", 1, 0, 2);
+    s.display.upscaleFilter   = geti("display.upscale_filter", 1, 0, 3);
+    s.display.downscaleFilter = geti("display.downscale_filter", 0, 0, 3);
+    s.display.stretch         = getb("display.stretch", false);
     s.color.brightness = getf("color.brightness", 1.0f, 0.0f, 4.0f);
     s.color.contrast   = getf("color.contrast",   1.0f, 0.0f, 4.0f);
     s.color.saturation = getf("color.saturation", 1.0f, 0.0f, 4.0f);
@@ -91,15 +145,34 @@ void parse(const std::string& text, UserSettings& out) {
     s.color.red        = getf("color.red",        1.0f, 0.0f, 4.0f);
     s.color.green      = getf("color.green",      1.0f, 0.0f, 4.0f);
     s.color.blue       = getf("color.blue",       1.0f, 0.0f, 4.0f);
+    s.graphics.fastPipelines  = getb("graphics.fast_pipelines", true);
+    s.graphics.waitForShaders = getb("graphics.wait_for_shaders", false);
+    s.graphics.shaderPopups   = getb("graphics.shader_popups", false);
+    s.overlay.position  = geti("overlay.position", 0, 0, 4);
+    s.overlay.fps       = getb("overlay.fps", true);
+    s.overlay.drawcalls = getb("overlay.drawcalls", false);
+    s.overlay.vram      = getb("overlay.vram", false);
     out = s;
+}
+
+void writeLocked() {
+    namespace fs = std::filesystem;
+    {
+        std::ofstream f(kFileName, std::ios::binary | std::ios::trunc);
+        f << serialize(s_settings);
+    }
+    std::error_code ec;
+    s_lastWrite = fs::last_write_time(kFileName, ec);
 }
 
 void loadLocked(bool logIt) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::exists(kFileName, ec)) {
-        std::ofstream f(kFileName, std::ios::binary);
-        f << kDefaultFile;
+        s_settings = UserSettings{};
+        writeLocked();
+        s_loaded = true;
+        return;
     }
     auto wt = fs::last_write_time(kFileName, ec);
     if (ec) return;
@@ -133,6 +206,13 @@ UserSettings settingsGet() {
         loadLocked(false);
     }
     return s_settings;
+}
+
+void settingsSet(const UserSettings& s) {
+    std::lock_guard lock(s_mtx);
+    s_settings = s;
+    s_loaded = true;
+    writeLocked();
 }
 
 } // namespace cafe

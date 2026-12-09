@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/LatteTextureVk.h"
@@ -1515,7 +1516,7 @@ bool VulkanRenderer::CheckDeviceExtensionSupport(const VkPhysicalDevice device, 
 	info.deviceExtensions.attachment_feedback_loop_dynamic_state = isExtensionAvailable(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME);
 	{
 		const char* noGpl = getenv("CAFE_NO_GPL");
-		info.deviceExtensions.graphics_pipeline_library = !(noGpl && noGpl[0] == '1') && isExtensionAvailable(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) && isExtensionAvailable(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+		info.deviceExtensions.graphics_pipeline_library = !(noGpl && noGpl[0] == '1') && cafe::settingsGet().graphics.fastPipelines && isExtensionAvailable(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) && isExtensionAvailable(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
 	}
 	// dynamic rendering doesn't provide any benefits for us right now. Driver implementations are very unoptimized as of Feb 2022
 	info.deviceExtensions.present_wait = isExtensionAvailable(VK_KHR_PRESENT_WAIT_EXTENSION_NAME) && isExtensionAvailable(VK_KHR_PRESENT_ID_EXTENSION_NAME);

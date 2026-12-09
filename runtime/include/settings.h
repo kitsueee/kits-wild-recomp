@@ -1,7 +1,8 @@
-// User settings: settings.ini in the folder the game is started from.
+// User settings: settings.ini in the folder the game is started from, plus the in-game settings menu (F1).
 //
-// The file is created with defaults and comments on first run. Edits are picked up while the game
-// is running (the file is re-read when it changes), so settings can be tuned live.
+// The file is created with defaults and comments on first run. Edits made in a text editor are picked up
+// while the game is running (the file is re-read when it changes); changes made in the menu are saved
+// to the file straight away.
 #pragma once
 
 namespace cafe {
@@ -17,14 +18,49 @@ struct ColorSettings {
     float blue       = 1.0f;
 };
 
-struct UserSettings {
-    ColorSettings color;
+struct DisplaySettings {
+    bool fullscreen      = false;
+    int  vsync           = 1;     // 0 off, 1 on, 2 mailbox (low latency)
+    int  upscaleFilter   = 1;     // 0 bilinear, 1 bicubic, 2 bicubic hermite, 3 nearest
+    int  downscaleFilter = 0;     // same values
+    bool stretch         = false; // false = keep 16:9 with black bars
 };
 
-// Returns the current settings, re-reading settings.ini if it changed (checked at most twice a second).
-UserSettings settingsGet();
+struct GraphicsSettings {
+    bool fastPipelines  = true;  // VK_EXT_graphics_pipeline_library (takes effect after a restart)
+    bool waitForShaders = false; // true: never skip a draw while its shader compiles (may stutter instead)
+    bool shaderPopups   = false; // Cemu's "compiling shaders/pipelines" popups
+};
 
+struct OverlaySettings {
+    int  position  = 0;     // 0 off, 1 top left, 2 top right, 3 bottom left, 4 bottom right
+    bool fps       = true;
+    bool drawcalls = false;
+    bool vram      = false;
+};
+
+struct UserSettings {
+    DisplaySettings display;
+    ColorSettings color;
+    GraphicsSettings graphics;
+    OverlaySettings overlay;
+};
+
+// Current settings, re-reading settings.ini if it changed (checked at most twice a second).
+UserSettings settingsGet();
+// Replaces the settings and saves settings.ini.
+void settingsSet(const UserSettings& s);
 // Loads (or creates) settings.ini. Called once at startup; safe to call again.
 void settingsInit();
+
+// In-game settings menu (Dear ImGui, drawn by the renderer's overlay pass).
+void settingsUiRender();        // renderer thread, inside an ImGui frame
+bool settingsUiIsOpen();
+void settingsUiToggle();
+
+// Mouse state for the menu (window.cpp), in framebuffer pixels.
+struct MouseState { float x = -1, y = -1; bool left = false, right = false; float wheel = 0; };
+MouseState windowGetMouse();    // wheel is consumed (reset) by this call
+MouseState windowPeekMouse();   // same, without consuming the wheel
 
 } // namespace cafe

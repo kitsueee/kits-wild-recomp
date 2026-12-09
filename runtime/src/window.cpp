@@ -3,6 +3,7 @@
 #include "Common/precompiled.h"
 #include "runtime.h"
 #include "WindowSystem.h"
+#include "settings.h"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -23,6 +24,42 @@ unsigned long glfwGetX11Window(GLFWwindow* window);
 namespace {
 WindowSystem::WindowInfo g_info;
 GLFWwindow* g_window = nullptr;
+void updateSizes();
+std::atomic<float> g_mouseX{-1}, g_mouseY{-1}, g_wheel{0};
+std::atomic<bool> g_mouseL{false}, g_mouseR{false};
+bool g_isFullscreen = false;
+int g_windowedX = 100, g_windowedY = 100, g_windowedW = 1280, g_windowedH = 720;
+
+void setFullscreen(bool on) {
+    if (on == g_isFullscreen || !g_window) return;
+    if (on) {
+        glfwGetWindowPos(g_window, &g_windowedX, &g_windowedY);
+        glfwGetWindowSize(g_window, &g_windowedW, &g_windowedH);
+        // the monitor the window is mostly on
+        int count = 0;
+        GLFWmonitor** monitors = glfwGetMonitors(&count);
+        GLFWmonitor* best = glfwGetPrimaryMonitor();
+        int bestArea = -1;
+        int wx = g_windowedX, wy = g_windowedY, ww = g_windowedW, wh = g_windowedH;
+        for (int i = 0; i < count; i++) {
+            int mx, my;
+            glfwGetMonitorPos(monitors[i], &mx, &my);
+            const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
+            if (!mode) continue;
+            int ox = std::max(0, std::min(wx + ww, mx + mode->width) - std::max(wx, mx));
+            int oy = std::max(0, std::min(wy + wh, my + mode->height) - std::max(wy, my));
+            if (ox * oy > bestArea) { bestArea = ox * oy; best = monitors[i]; }
+        }
+        const GLFWvidmode* mode = glfwGetVideoMode(best);
+        if (!mode) return;
+        glfwSetWindowMonitor(g_window, best, 0, 0, mode->width, mode->height, mode->refreshRate);
+    } else {
+        glfwSetWindowMonitor(g_window, nullptr, g_windowedX, g_windowedY, g_windowedW, g_windowedH, 0);
+    }
+    g_isFullscreen = on;
+    g_info.is_fullscreen = on;
+    updateSizes();
+}
 
 void updateSizes() {
     int w, h, fw, fh;
@@ -62,7 +99,36 @@ bool windowCreate(int width, int height, const char* title) {
     glfwSetKeyCallback(g_window, [](GLFWwindow*, int key, int, int action, int) {
         if (action == GLFW_REPEAT) return;
         g_info.set_keystate(uint32(key), action == GLFW_PRESS);
+        if (action != GLFW_PRESS) return;
+        if (key == GLFW_KEY_F1)
+            cafe::settingsUiToggle();
+        else if (key == GLFW_KEY_ESCAPE && cafe::settingsUiIsOpen())
+            cafe::settingsUiToggle();
+        else if (key == GLFW_KEY_F11) {
+            auto st = cafe::settingsGet();
+            st.display.fullscreen = !st.display.fullscreen;
+            cafe::settingsSet(st);
+        }
     });
+    glfwSetCursorPosCallback(g_window, [](GLFWwindow*, double x, double y) {
+        // window coordinates -> framebuffer pixels (they differ with display scaling)
+        float sx = g_info.width > 0 ? float(g_info.phys_width) / float(g_info.width) : 1.0f;
+        float sy = g_info.height > 0 ? float(g_info.phys_height) / float(g_info.height) : 1.0f;
+        g_mouseX = float(x) * sx;
+        g_mouseY = float(y) * sy;
+    });
+    glfwSetMouseButtonCallback(g_window, [](GLFWwindow*, int button, int action, int) {
+        if (button == GLFW_MOUSE_BUTTON_LEFT) g_mouseL = action == GLFW_PRESS;
+        if (button == GLFW_MOUSE_BUTTON_RIGHT) g_mouseR = action == GLFW_PRESS;
+    });
+    glfwSetScrollCallback(g_window, [](GLFWwindow*, double, double dy) {
+        float cur = g_wheel.load();
+        while (!g_wheel.compare_exchange_weak(cur, cur + float(dy))) {}
+    });
+    glfwSetCursorEnterCallback(g_window, [](GLFWwindow*, int entered) {
+        if (!entered) { g_mouseX = -1; g_mouseY = -1; }
+    });
+    setFullscreen(cafe::settingsGet().display.fullscreen);
     return true;
 }
 
@@ -138,6 +204,7 @@ void samplePad() {
     static const bool s_always = getenv("CAFE_INPUT_ALWAYS") != nullptr;
     bool focused = glfwGetWindowAttrib(g_window, GLFW_FOCUSED) != 0;
     if (!focused && !s_always) p = cafe::PadState{};
+    if (cafe::settingsUiIsOpen()) p = cafe::PadState{};   // the settings menu has the input
     static const bool s_debug = getenv("CAFE_INPUT_DEBUG") != nullptr;
     static uint32_t s_lastButtons = 0;
     if (s_debug && p.buttons != s_lastButtons)
@@ -148,12 +215,27 @@ void samplePad() {
 }
 }
 
+MouseState windowGetMouse() {
+    MouseState m;
+    m.x = g_mouseX; m.y = g_mouseY;
+    m.left = g_mouseL; m.right = g_mouseR;
+    m.wheel = g_wheel.exchange(0.0f);
+    return m;
+}
+MouseState windowPeekMouse() {
+    MouseState m;
+    m.x = g_mouseX; m.y = g_mouseY;
+    m.left = g_mouseL; m.right = g_mouseR;
+    return m;
+}
+
 PadState inputGetPad() { std::lock_guard<std::mutex> lk(g_padMutex); return g_pad; }
 
 // Pumps window events and samples input; returns false once the window was closed.
 bool windowPump() {
     if (!g_window) return true;
     glfwPollEvents();
+    setFullscreen(settingsGet().display.fullscreen);
     samplePad();
     return !glfwWindowShouldClose(g_window);
 }

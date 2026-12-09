@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
@@ -304,9 +305,8 @@ void LatteOverlay_RenderNotifications(ImVec2& position, ImVec2& pivot, sint32 di
 		}
 	}
 
-	// the "Compiling shaders/pipelines" popups are hidden; CAFE_SHADER_OVERLAY=1 shows them for debugging
-	static const bool s_showShaderOverlay = []{ const char* e = getenv("CAFE_SHADER_OVERLAY"); return e && e[0] == '1'; }();
-	if (config.notification.shader_compiling && s_showShaderOverlay)
+	// shader_compiling is driven by the settings menu (off by default; CAFE_SHADER_OVERLAY=1 forces it on)
+	if (config.notification.shader_compiling)
 	{
 		static int32_t s_shader_count = 0;
 		static int32_t s_shader_count_async = 0;
@@ -518,6 +518,8 @@ void LatteOverlay_translateScreenPosition(ScreenPosition pos, const Vector2f& wi
 
 void LatteOverlay_render(bool pad_view)
 {
+	if (!pad_view)
+		cafe::settingsUiRender(); // in-game settings menu (F1); also applies settings to the config below
 	const auto& config = GetConfig();
 	if(config.overlay.position == ScreenPosition::kDisabled && config.notification.position == ScreenPosition::kDisabled)
 		return;

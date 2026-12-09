@@ -102,6 +102,15 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **No "Compiling shaders / pipelines" popups.** Cemu's corner popups are hidden; `CAFE_SHADER_OVERLAY=1` shows them for debugging.
 - Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
+### Settings menu (F1)
+- **In-game settings menu.** F1 opens it (F1 or Esc closes it); it is used with the mouse, and the game ignores controller and keyboard input while it is open. Tabs:
+  - **Display:** fullscreen (also F11, borderless on the monitor the window is on), VSync (off / on / low-latency), upscaling and downscaling filters, stretch or keep 16:9.
+  - **Color:** brightness, contrast, saturation, gamma, warmth, red/green/blue, each with a reset button.
+  - **Graphics:** fast-linked pipelines (after a restart), never skip draws while shaders compile, show the shader popups.
+  - **Overlay:** stats overlay position, frame rate, draw calls, video memory.
+  - **Audio:** placeholder until sound works. **Controls:** the full keyboard and controller layout. **About.**
+- Every change applies immediately and is saved to `settings.ini`, which now has `[display]`, `[color]`, `[graphics]` and `[overlay]` sections.
+
 ### Settings file
 - **`settings.ini`** is created next to where the game is started (for example `D:\Claude\botw-fresh\settings.ini`). Changes are applied while the game runs, within half a second.
 - First section, `[color]`: brightness, contrast, saturation, gamma, warmth (cooler/bluer to warmer/more orange) and red/green/blue strength. The adjustments are applied to the final image, after the game's own colour processing.
