@@ -19,6 +19,8 @@
 #include <chrono>
 #include <thread>
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
+#include "Cafe/OS/libs/gx2/GX2_Surface_Copy.h"
+#include "Cafe/OS/libs/gx2/GX2_Query.h"
 extern uint32 g_minSwapInterval;  // cemu_glue.cpp: minimum vsyncs per flip (--fps)
 extern std::atomic<uint32> g_drawSkipStats[8]; // VulkanRendererCore.cpp (debug)
 
@@ -426,17 +428,8 @@ static void GX2Init(MEMPTR<void>) {
     cafe::log(cafe::Log::Hle, "GX2Init");
 }
 static void GX2SetVerifyLevel(uint32) {}
-static void GX2SetSpecialState(uint32, bool) {}
-static void GX2CopySurface(GX2Surface*, uint32, uint32, GX2Surface*, uint32, uint32) {}
 static void GX2ExpandAAColorBuffer(GX2ColorBuffer*) {}
 static void GX2ExpandDepthBuffer(GX2DepthBuffer*) {}
-static void GX2ConvertDepthBufferToTextureSurface(GX2DepthBuffer*, GX2Surface*, uint32, uint32) {}
-// queries: the GPU result is not available yet; report "no samples passed" as finished
-static void GX2QueryBegin(uint32, MEMPTR<void>) {}
-static void GX2QueryEnd(uint32, MEMPTR<void>) {}
-static bool GX2QueryGetOcclusionResult(MEMPTR<void>, uint64be* result) { if (result) *result = 0; return true; }
-static void GX2QueryBeginConditionalRender(uint32, MEMPTR<void>, uint32, uint32) {}
-static void GX2QueryEndConditionalRender() {}
 
 // ------------------------------------------------------------------ registration
 namespace {
@@ -444,6 +437,10 @@ struct Gx2Registration {
     Gx2Registration() {
         GX2::GX2SurfaceInit(); GX2::GX2TextureInit(); GX2::GX2ShaderInit(); GX2::GX2StateInit();
         GX2::GX2DrawInit(); GX2::GX2BlitInit(); GX2::GX2StreamoutInit();
+        // Cemu's surface copies (GX2CopySurface, GX2ConvertDepthBufferToTextureSurface) and occlusion queries
+        // / conditional rendering. These were stubs before: copies and depth-to-texture conversions never
+        // happened and queries always reported 0 samples (wrong glows, missing haze in the first room).
+        GX2::GX2SurfaceCopyInit(); GX2::GX2QueryInit();
         osLib_addFunction("gx2", "GX2InitColorBufferRegs", gx2Export_GX2InitColorBufferRegs);
         osLib_addFunction("gx2", "GX2InitDepthBufferRegs", gx2Export_GX2InitDepthBufferRegs);
         osLib_addFunction("gx2", "GX2SetColorBuffer", gx2Export_GX2SetColorBuffer);
@@ -499,16 +496,8 @@ struct Gx2Registration {
         cafeExportRegister("gx2", GX2Init, LogType::GX2);
         cafeExportRegisterFunc(GX2::GX2Invalidate, "gx2", "GX2Invalidate", LogType::GX2);
         cafeExportRegister("gx2", GX2SetVerifyLevel, LogType::GX2);
-        cafeExportRegister("gx2", GX2SetSpecialState, LogType::GX2);
-        cafeExportRegister("gx2", GX2CopySurface, LogType::GX2);
         cafeExportRegister("gx2", GX2ExpandAAColorBuffer, LogType::GX2);
         cafeExportRegister("gx2", GX2ExpandDepthBuffer, LogType::GX2);
-        cafeExportRegister("gx2", GX2ConvertDepthBufferToTextureSurface, LogType::GX2);
-        cafeExportRegister("gx2", GX2QueryBegin, LogType::GX2);
-        cafeExportRegister("gx2", GX2QueryEnd, LogType::GX2);
-        cafeExportRegister("gx2", GX2QueryGetOcclusionResult, LogType::GX2);
-        cafeExportRegister("gx2", GX2QueryBeginConditionalRender, LogType::GX2);
-        cafeExportRegister("gx2", GX2QueryEndConditionalRender, LogType::GX2);
     }
 } s_gx2Registration;
 }

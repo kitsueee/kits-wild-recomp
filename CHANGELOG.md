@@ -102,6 +102,11 @@ The project went from nothing to the recompiled game booting and rendering into 
   - translating the game's shaders ahead of time from the user's own game files.
 
 ### Lighting (first room)
+- **Likely cause found:** several GX2 functions were empty stubs, some of them silently overriding Cemu's real versions:
+  - `GX2CopySurface` and `GX2ConvertDepthBufferToTextureSurface` never copied anything (Cemu's versions were compiled in but never registered);
+  - `GX2SetSpecialState` replaced Cemu's version;
+  - occlusion queries always reported 0 visible samples, and conditional rendering did nothing.
+  Now Cemu's surface copies, special state and `GX2_Query.cpp` (ported) are used. Every copied GX2 module's init is called.
 - Compared with Cemu, the pool's glow is yellow instead of cyan (red and blue swapped on some surfaces) and the room's teal haze is missing. Renderer settings and readback rules match Cemu. Next: an F9 capture during the cutscene.
 
 ### Parked: grass and trees
