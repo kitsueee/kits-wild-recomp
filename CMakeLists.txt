@@ -118,7 +118,7 @@ if(NOT glfw3_FOUND)
 endif()
 find_package(Boost 1.80 QUIET)
 if(NOT Boost_FOUND)
-  set(BOOST_INCLUDE_LIBRARIES container nowide algorithm predef optional static_string)
+  set(BOOST_INCLUDE_LIBRARIES container nowide algorithm predef optional static_string random)
   FetchContent_MakeAvailable(boost)
 endif()
 
@@ -166,10 +166,17 @@ if(TARGET glslang::glslang)
 else()
   target_link_libraries(cafe_runtime PUBLIC glslang SPIRV)
 endif()
+if(glslang_SOURCE_DIR)
+  # A fetched glslang keeps SPIRV/ at the top of its source tree; Cemu includes the installed
+  # layout (<glslang/SPIRV/...>), so forward that header and expose the source tree.
+  file(WRITE ${CMAKE_BINARY_DIR}/glslang_fwd/glslang/SPIRV/GlslangToSpv.h
+    "#pragma once\n#include \"${glslang_SOURCE_DIR}/SPIRV/GlslangToSpv.h\"\n")
+  target_include_directories(cafe_runtime PRIVATE ${CMAKE_BINARY_DIR}/glslang_fwd ${glslang_SOURCE_DIR})
+endif()
 if(Boost_FOUND)
   target_include_directories(cafe_runtime PUBLIC ${Boost_INCLUDE_DIRS})
 else()
-  target_link_libraries(cafe_runtime PUBLIC Boost::container Boost::nowide Boost::algorithm Boost::predef)
+  target_link_libraries(cafe_runtime PUBLIC Boost::container Boost::nowide Boost::algorithm Boost::predef Boost::random)
 endif()
 
 if(MSVC)

@@ -6,7 +6,9 @@
 
 #include <imgui.h>
 #include "imgui/imgui_extension.h"
+#if __has_include(<png.h>) // only needed by Cemu builds that save PNG screenshots
 #include <png.h>
+#endif
 
 #include "config/ActiveSettings.h"
 
