@@ -77,6 +77,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 
 - Grass and trees animated far too fast. The GPU timing functions now behave as in Cemu (no valid bottom-of-frame timestamp, GPU time converts to 0), so the game doesn't adapt to measured GPU load.
 - Grass and trees still jittered. Real cause: `GX2SetGPUFence` wrote the fence value on the CPU instead of making the GPU wait for it. The game uses these fences to hold the GPU back until the CPU has finished building vegetation data. Ported Cemu's version (a `WAIT_REG_MEM` packet).
+- Grass and trees still went haywire, worse over time. Cemu has a BotW-only shortcut that counts a frame as shown on every vsync, even if the GPU thread hasn't reached that frame yet. With native-speed CPU code the game then reused per-frame buffers the GPU was still drawing from. BotW now uses Cemu's general path: a flip counts only once the GPU has processed the frame's swap. `CAFE_BOTW_FLIP_HACK=1` restores the shortcut.
 - Save thumbnails (`caption.jpg`) don't show yet. The game decodes them itself and only reads them when a save list is shown; still to investigate.
 
 ### Noted for later (requested)

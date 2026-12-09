@@ -98,7 +98,12 @@ void LatteTiming_signalVsync()
 		{
 			// hack/workaround - only execute flip if GX2SwapScanBuffers() isn't lagging behind
 			uint64 currentTitleId = CafeSystem::GetForegroundTitleId();
-			if (currentTitleId == 0x00050000101c9500 || currentTitleId == 0x00050000101c9400 || currentTitleId == 0x0005000e101c9300)
+			// recomp: Cemu counts BotW's flips on every vsync, even if the GPU thread hasn't reached the
+			// frame's swap yet. With native-speed CPU code that lets the game reuse per-frame buffers the
+			// GPU is still drawing from (grass and trees went haywire), so BotW uses the general path below,
+			// which only flips once the GPU processed the swap. CAFE_BOTW_FLIP_HACK=1 restores Cemu's shortcut.
+			static const bool s_botwFlipHack = getenv("CAFE_BOTW_FLIP_HACK") != nullptr;
+			if (s_botwFlipHack && (currentTitleId == 0x00050000101c9500 || currentTitleId == 0x00050000101c9400 || currentTitleId == 0x0005000e101c9300))
 			{
 				uint32 currentFlipRequestCount = _swapEndianU32(LatteGPUState.sharedArea->flipRequestCountBE);
 				uint32 currentFlipExecuteCount = _swapEndianU32(LatteGPUState.sharedArea->flipExecuteCountBE);
