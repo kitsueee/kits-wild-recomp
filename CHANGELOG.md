@@ -75,6 +75,9 @@ The project went from nothing to the recompiled game booting and rendering into 
 - The game loads into gameplay on Windows and runs at 30 fps (about 4,000 draws per frame) without crashing.
 - Animated and CPU-updated objects were missing or wrong: Link, the chests, the Shrine of Resurrection doors, text, and grass. Cause: `GX2Invalidate` was a stub and the cache-flush functions (`DCFlushRange`, `memcpy`, …) did nothing, so the renderer never learned that the game had rewritten vertex and uniform data. Ported Cemu's `GX2Invalidate`; the flush functions now notify the buffer cache, as in Cemu.
 
+- Grass and trees animated far too fast. The GPU timing functions now behave as in Cemu (no valid bottom-of-frame timestamp, GPU time converts to 0), so the game doesn't adapt to measured GPU load.
+- Save thumbnails (`caption.jpg`) don't show yet. The game decodes them itself and only reads them when a save list is shown; still to investigate.
+
 ### Noted for later (requested)
 - Frame rates up to 360 fps at correct speed.
 - Shaders without pre-built Vulkan pipelines, to avoid compile stutter.

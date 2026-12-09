@@ -392,9 +392,12 @@ static void GX2SetEventCallback(uint32 type, MPTR func, MPTR user) {
     if (type < GX2::GX2CallbackEventTypeCount) s_eventCb[type] = {func, user};
     if (func && !s_eventThreadStarted) { s_eventThreadStarted = true; cafe::startHostThread(eventThread, nullptr, 64ull << 20); }
 }
-static uint64 GX2GPUTimeToCPUTime(uint64 gpuTime) { return gpuTime; }
+// GPU timing as in Cemu: the top sample is the CPU time, the bottom sample is always invalid and GPU time
+// converts to 0. With real timings games adapt to measured GPU load (dynamic resolution and the like),
+// which misbehaves on a PC; BotW's grass and trees animated far too fast.
+static uint64 GX2GPUTimeToCPUTime(uint64) { return 0; }
 static void GX2SampleTopGPUCycle(uint64be* out) { if (out) *out = ppcReadTimebase(); }
-static void GX2SampleBottomGPUCycle(uint64be* out) { if (out) *out = ppcReadTimebase(); }
+static void GX2SampleBottomGPUCycle(uint64be* out) { if (out) *out = 0xFFFFFFFFFFFFFFFFull; }
 static uint32 GX2TempGetGPUVersion() { return 2; }
 // GX2Init: set up the shared flip/vsync area and tell the GPU core that GX2 is ready.
 static void GX2Init(MEMPTR<void>) {
