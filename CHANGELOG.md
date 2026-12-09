@@ -102,7 +102,7 @@ The project went from nothing to the recompiled game booting and rendering into 
   - translating the game's shaders ahead of time from the user's own game files.
 
 ### Lighting (first room)
-- **Likely cause found:** several GX2 functions were empty stubs, some of them silently overriding Cemu's real versions:
+- **Fixed (confirmed on Windows):** the pool glows cyan again, the room's haze is back, and the texture glitches in the first room are gone. Cause: several GX2 functions were empty stubs, some of them silently overriding Cemu's real versions:
   - `GX2CopySurface` and `GX2ConvertDepthBufferToTextureSurface` never copied anything (Cemu's versions were compiled in but never registered);
   - `GX2SetSpecialState` replaced Cemu's version;
   - occlusion queries always reported 0 visible samples, and conditional rendering did nothing.
