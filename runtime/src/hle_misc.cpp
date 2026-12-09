@@ -1,6 +1,7 @@
 // Small system libraries: proc_ui, vpad, padscore, nn_save, nn_aoc, nn_act, nn_boss,
 // nn_nfp, sysapp, zlib125, h264 (no decoding yet). snd_core comes from Cemu (audio_glue.cpp).
 #include <thread>
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -94,15 +95,28 @@ void cameraAngleSearch() {
     for (size_t i = 0; i < cands.size(); i++) {
         float d2 = f(cands[i].addr) - s2[i], d1 = cands[i].d1;
         if (d1 * d2 < 0.0f && std::fabs(d2) > 0.6f * std::fabs(d1) && std::fabs(d2) < 1.6f * std::fabs(d1)) {
-            if (hits.size() < 40)
-                log(Log::Info, "camera search: %08X value %g, change right %+g, left %+g", cands[i].addr, f(cands[i].addr), d1, d2);
             hits.push_back(cands[i].addr);
         }
     }
     log(Log::Info, "camera search: %zu values reversed with the stick", hits.size());
+    // The camera's facing direction is a unit vector (x, y, z) whose x and z both reverse with the stick.
+    // Keep only such triples, outside the game's static data (audio parameters reverse too, from 3D panning).
+    std::sort(hits.begin(), hits.end());
+    auto isHit = [&](uint32_t a) { return std::binary_search(hits.begin(), hits.end(), a); };
+    std::vector<uint32_t> vecs;
+    for (uint32_t a : hits) {
+        if (a < 0x10600000) continue;   // static data (audio voice parameters live here)
+        float x = f(a), y = f(a + 4), z = f(a + 8);
+        float len2 = x * x + y * y + z * z;
+        if (len2 > 0.96f && len2 < 1.04f && isHit(a + 8) && (vecs.empty() || vecs.back() != a - 8)) {
+            log(Log::Info, "camera search: unit vector at %08X = (%.4f, %.4f, %.4f)", a, x, y, z);
+            vecs.push_back(a);
+        }
+    }
+    log(Log::Info, "camera search: %zu unit vectors turn with the stick", vecs.size());
     g_probeRx = kStickProbeX;
-    if (hits.size() > 16) hits.resize(16);
-    cafe::watchStart(hits, 5);   // who writes them: the camera update
+    if (vecs.size() > 16) vecs.resize(16);
+    cafe::watchStart(vecs, 5);   // who writes them: the camera update
 }
 }
 namespace cafe {
