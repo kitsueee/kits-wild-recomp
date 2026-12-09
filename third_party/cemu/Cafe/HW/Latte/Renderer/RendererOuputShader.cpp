@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "Cafe/HW/Latte/Renderer/RendererOuputShader.h"
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
@@ -288,6 +289,16 @@ RendererOutputShader::OutputUniformVariables RendererOutputShader::FillUniformBl
 	vars.targetGamma = padView ? ActiveSettings::GetDRCGamma() : ActiveSettings::GetTVGamma();
 	vars.displayGamma = GetConfig().userDisplayGamma;
 
+	const cafe::UserSettings settings = cafe::settingsGet();
+	const auto& col = settings.color;
+	vars.userBrightness = col.brightness;
+	vars.userContrast = col.contrast;
+	vars.userSaturation = col.saturation;
+	vars.userGamma = col.gamma;
+	vars.userColorGain[0] = col.red * (1.0f + 0.2f * col.warmth);
+	vars.userColorGain[1] = col.green * (1.0f + 0.03f * col.warmth);
+	vars.userColorGain[2] = col.blue * (1.0f - 0.2f * col.warmth);
+
 	return vars;
 }
 
@@ -457,6 +468,11 @@ uniform vec2 outputResolution;
 uniform bool applySRGBEncoding;
 uniform float targetGamma;
 uniform float displayGamma;
+uniform float userBrightness;
+uniform float userContrast;
+uniform float userSaturation;
+uniform vec3 userColorGain;
+uniform float userGamma;
 };
 
 float sRGBEncode(float linear)
@@ -486,6 +502,14 @@ void main()
 	else
 		colorOut0 = vec4( sRGBEncode( pow(colorOut0.rgb, vec3(targetGamma)) ), 1.0f);
 
+	// user colour adjustments (settings.ini), applied to the final display image
+	vec3 c = clamp(colorOut0.rgb, 0.0, 1.0) * userColorGain;
+	float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	c = mix(vec3(luma), c, userSaturation);
+	c = (c - 0.5) * userContrast + 0.5;
+	c *= userBrightness;
+	c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / userGamma));
+	colorOut0 = vec4(c, 1.0);
 }
 
 )" + shaderSrc;

@@ -2,6 +2,7 @@
 // Each title dir is the folder containing code/, content/ and meta/ (e.g. Cemu's mlc01/usr/title/00050000/101c9400).
 #include "Common/precompiled.h"
 #include "runtime.h"
+#include "settings.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
@@ -66,6 +67,7 @@ static void requestScreenshot(int index) {
 extern uint32_t g_minSwapInterval; // cemu_glue.cpp
 
 int main(int argc, char** argv) {
+    cafe::settingsInit();   // creates settings.ini with defaults on first run
     std::vector<std::string> dirs;
     int runSeconds = 0;
     int screenshotEvery = 0;   // seconds; 0 = off

@@ -102,6 +102,10 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **No "Compiling shaders / pipelines" popups.** Cemu's corner popups are hidden; `CAFE_SHADER_OVERLAY=1` shows them for debugging.
 - Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
+### Settings file
+- **`settings.ini`** is created next to where the game is started (for example `D:\Claude\botw-fresh\settings.ini`). Changes are applied while the game runs, within half a second.
+- First section, `[color]`: brightness, contrast, saturation, gamma, warmth (cooler/bluer to warmer/more orange) and red/green/blue strength. The adjustments are applied to the final image, after the game's own colour processing.
+
 ### Lighting (first room)
 - **Fixed (confirmed on Windows):** the pool glows cyan again, the room's haze is back, and the texture glitches in the first room are gone. Cause: several GX2 functions were empty stubs, some of them silently overriding Cemu's real versions:
   - `GX2CopySurface` and `GX2ConvertDepthBufferToTextureSurface` never copied anything (Cemu's versions were compiled in but never registered);

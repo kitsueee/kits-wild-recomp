@@ -44,3 +44,4 @@ screenshots/
 *.bmp
 run.log
 private/
+settings.ini

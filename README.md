@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 51 of 73 checklist items done (70%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 52 of 74 checklist items done (70%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -77,6 +77,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] No shader loading screen (caches load silently)
 - [x] Fewer shader stutters: pipelines fast-linked from reusable parts (VK_EXT_graphics_pipeline_library), full pipelines as fallback
 - [ ] Shaders translated ahead of time from the user's own game files
+- [x] Settings file (`settings.ini`, live reload): colour adjustments
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct

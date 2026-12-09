@@ -16,6 +16,12 @@ public:
 		uint32 applySRGBEncoding;
 		float targetGamma;
 		float displayGamma;
+		// user colour settings (settings.ini [color]); std140 offsets 36..60
+		float userBrightness;
+		float userContrast;
+		float userSaturation;
+		float userColorGain[3]; // vec3 at offset 48 (red/green/blue including warmth)
+		float userGamma;
 	};
 	enum Shader
 	{
