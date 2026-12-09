@@ -6,7 +6,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 45 of 68 checklist items done (66%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 45 of 70 checklist items done (64%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -83,6 +83,8 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Correct game speed: frames capped at 30 fps like the console (`--fps`)
 - [ ] Timing and physics fixes
 - [ ] High frame rates (60 up to 360 fps) at correct game speed: the game's logic is tied to its frame rate, so this needs timing patches like Cemu's FPS++
+- [ ] Grass and trees render correctly (currently stretch and jitter; see CHANGELOG)
+- [ ] Differential tester: recompiled code vs Cemu's PowerPC interpreter
 - [ ] Crash fixes found during play
 - [ ] Performance tuning
 - [ ] Resolution scaling and display options
