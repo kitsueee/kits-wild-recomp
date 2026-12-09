@@ -227,7 +227,7 @@ const char* relocTypeName(uint32_t t) {
     case 0: return "R_PPC_NONE"; case 1: return "R_PPC_ADDR32"; case 2: return "R_PPC_ADDR24";
     case 3: return "R_PPC_ADDR16"; case 4: return "R_PPC_ADDR16_LO"; case 5: return "R_PPC_ADDR16_HI";
     case 6: return "R_PPC_ADDR16_HA"; case 7: return "R_PPC_ADDR14"; case 10: return "R_PPC_REL24";
-    case 11: return "R_PPC_REL14"; case 26: return "R_PPC_REL32"; case 67: return "R_PPC_DTPMOD32";
+    case 11: return "R_PPC_REL14"; case 26: return "R_PPC_REL32"; case 67: return "R_PPC_TLS"; case 68: return "R_PPC_DTPMOD32";
     case 78: return "R_PPC_DTPREL32"; case 109: return "R_PPC_EMB_SDA21";
     case 116: return "R_PPC_EMB_RELSDA"; case 201: return "R_PPC_GHS_REL16_HA";
     case 202: return "R_PPC_GHS_REL16_HI"; case 203: return "R_PPC_GHS_REL16_LO";
