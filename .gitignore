@@ -1,8 +1,46 @@
 build/
 build-*/
-# generated game code: never commit
-ppc/
-private/
-save/
-*.rpx
 __pycache__/
+
+# ---- Game data: never commit. Users supply their own dump of the game. ----
+# Game executables and content
+*.rpx
+*.rpl
+*.wud
+*.wux
+*.wua
+*.pack
+*.sarc
+*.bfres
+*.sbfres
+*.bfsha
+*.sbfsha
+*.bars
+*.smubin
+*.sblwp
+*.sbyml
+*.sstera
+mlc01/
+title/
+content/
+code/
+meta/
+
+# Generated game code (cafe-recomp output)
+ppc/
+ppc_recomp*.cpp
+ppc_func_mapping.cpp
+ppc_imports.cpp
+ppc_recomp_shared.h
+
+# Saves, run folders and debug output made from the game while it runs
+save/
+*.sav
+caption.jpg
+userdata/
+cache/
+capture/
+screenshots/
+*.bmp
+run.log
+private/
