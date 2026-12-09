@@ -77,3 +77,6 @@ uint32 PPCCoreCallbackWithArgs(MPTR function, const uint32* args, uint32 count) 
 
 // minimum vsyncs per flip (LatteTiming.cpp); 2 = 30 fps like the console, set by --fps
 uint32 g_minSwapInterval = 2;
+
+// F8 presses (window.cpp); written into watch.log as markers by the CAFE_WATCH_VS logger (LatteBufferData.cpp)
+std::atomic<uint32> g_watchMarks{0};

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+extern std::atomic<uint32> g_watchMarks; // cemu_glue.cpp: F8 markers for the CAFE_WATCH_VS log
 // Native handle getters from glfw3native.h, declared directly: that header pulls in X11 /
 // Windows headers whose macros clash with Cemu's platform header.
 extern "C" {
@@ -123,6 +124,11 @@ void samplePad() {
     if (p.ly > 0.5f) p.buttons |= VPAD_L_UP;     if (p.ly < -0.5f) p.buttons |= VPAD_L_DOWN;
     if (p.rx < -0.5f) p.buttons |= VPAD_R_LEFT;  if (p.rx > 0.5f) p.buttons |= VPAD_R_RIGHT;
     if (p.ry > 0.5f) p.buttons |= VPAD_R_UP;     if (p.ry < -0.5f) p.buttons |= VPAD_R_DOWN;
+    // F8 drops a marker into watch.log (CAFE_WATCH_VS), e.g. "the foliage just went crazy"
+    static bool s_f8 = false;
+    bool f8 = key(GLFW_KEY_F8);
+    if (f8 && !s_f8) { g_watchMarks++; cafe::log(cafe::Log::Info, "marker %u", g_watchMarks.load()); }
+    s_f8 = f8;
     // F9 arms a one-frame GPU capture (debugging)
     static bool s_f9 = false;
     bool f9 = key(GLFW_KEY_F9);

@@ -176,6 +176,31 @@ bool LatteBufferCache_LoadRemappedUniforms(LatteDecompilerShader* shader, float*
 			hasChange = true;
 		}
 	}
+	// recomp debug: CAFE_WATCH_VS=<16-hex-digit base hash> logs this vertex shader's remapped uniforms once per
+	// frame to watch.log (frame number + each vec4 as floats), to follow values over time.
+	{
+		static const char* s_watch = getenv("CAFE_WATCH_VS");
+		static uint64 s_watchHash = s_watch ? std::strtoull(s_watch, nullptr, 16) : 0;
+		static uint32 s_lastFrame = 0xFFFFFFFF;
+		static FILE* s_watchFile = nullptr;
+		if (s_watchHash && shader->baseHash == s_watchHash && shader->shaderType == LatteConst::ShaderType::Vertex && LatteGPUState.frameCounter != s_lastFrame)
+		{
+			s_lastFrame = LatteGPUState.frameCounter;
+			if (!s_watchFile) s_watchFile = fopen("watch.log", "w");
+			if (s_watchFile)
+			{
+				size_t n = shader->list_remappedUniformEntries.size();
+				extern std::atomic<uint32> g_watchMarks;
+				static uint32 s_marksSeen = 0;
+				uint32 marks = g_watchMarks.load();
+				if (marks != s_marksSeen) { s_marksSeen = marks; fprintf(s_watchFile, "# MARK %u (F8 pressed)\n", marks); }
+				fprintf(s_watchFile, "frame %u (%zu vec4)\n", LatteGPUState.frameCounter, n);
+				for (size_t i = 0; i < n; i++)
+					fprintf(s_watchFile, "  u%zu %g %g %g %g\n", i, uniformData[i * 4 + 0], uniformData[i * 4 + 1], uniformData[i * 4 + 2], uniformData[i * 4 + 3]);
+				fflush(s_watchFile);
+			}
+		}
+	}
 	return hasChange;
 }
 

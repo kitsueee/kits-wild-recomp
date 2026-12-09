@@ -88,6 +88,8 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **Crash reports** now include the game's call stack (guest function addresses) on Windows and Linux, without debug symbols.
 - `cafe-recomp` only rewrites generated files whose content changed, so re-running it doesn't force a full rebuild.
 - The float-register fix didn't change the foliage. New observation: it breaks and fixes itself in waves. Debug switch `CAFE_FLUSH_CACHE_ON_SWAP=1` makes the buffer cache re-check every page it uses each frame. If that stabilises the foliage, the renderer is drawing from stale copies of data the game changed without announcing it.
+- Re-checking every cached page each frame didn't stop the waves, so the data isn't stale. Observation from play: foliage is fine in calm air, goes wavy as a gust builds and wild at its peak, so the wind input is suspect. The wind shader (the stream-out pass) reads 57 uniform vectors and samples textures in the vertex shader, including a 3D noise volume.
+- Debug switch `CAFE_WATCH_VS=<vertex shader hash>` logs that shader's uniforms once per frame to `watch.log`; **F8** writes a marker into that log.
 - Booting with no save: Cemu also finds no `option.sav`, then moves on after about 7 seconds; my build waits indefinitely. Not a frame-count timeout (90 s headless didn't help). Still being investigated.
 
 ### Parked: grass and trees
