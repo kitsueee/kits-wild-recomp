@@ -93,7 +93,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Texture watch result: the wind shader's textures never change during play. They are a 32×32×32 RGBA8 noise volume (linear-aligned, pitch 64), a 1280×720 MEM1 texture and a 1024×1024 map. So the suspect is how the static noise volume was generated or decoded. The watch now also saves each texture's raw memory once (`watch_tex_unit<N>_<addr>.bin`) for inspection.
 - Noise-volume dump: the 32×32×32 wind noise is valid, smooth, tileable noise (neighbouring texels differ by about 13–19 out of 255), and the padding half of each row is empty as the linear-aligned layout expects. Its data and layout are fine. Stream-out position save/restore is GPU-only and identical to Cemu. **Foliage is parked again.** Every input of the wind pass checks out; the differential tester (recompiled code vs Cemu's interpreter) is the planned next tool.
 - Debug switch `CAFE_WATCH_VS=<vertex shader hash>` logs that shader's uniforms once per frame to `watch.log`; **F8** writes a marker into that log.
-- Booting with no save: Cemu also finds no `option.sav`, then moves on after about 7 seconds; my build waits indefinitely. Not a frame-count timeout (90 s headless didn't help). Still being investigated.
+- **Booting with no save works.** A fresh folder now shows the "Press A" prompt and plays the intro. The cause was BotW's job-queue spin loop: with no save, two worker threads spun on it forever, and the spin hint above (yield while the queue is empty, as Cemu does) unblocked them. Saving a new game and loading it back is still to be verified.
 
 ### Parked: grass and trees
 - Vegetation still glitches in gameplay: blades and branches stretch towards the sky and move erratically.
