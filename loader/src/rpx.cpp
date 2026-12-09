@@ -131,7 +131,7 @@ void Module::parseImportsExports() {
     for (auto& sym : symbols) {
         if (sym.shndx == 0 || sym.shndx >= sections.size()) continue;
         const Section& s = sections[sym.shndx];
-        if (s.type != SHT_RPL_IMPORTS || sym.name.empty()) continue;
+        if (s.type != SHT_RPL_IMPORTS || sym.name.empty() || sym.type() == 3 /*STT_SECTION*/) continue;
         Import imp;
         imp.library = s.data.size() > 8 ? cstr(s.data, 8) : std::string();
         imp.isData = s.name.rfind(".dimport_", 0) == 0;
