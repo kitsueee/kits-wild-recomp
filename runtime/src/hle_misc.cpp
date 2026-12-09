@@ -50,6 +50,14 @@ void stickProbeScan() {
     };
     scanFor(kStickProbeX, "right stick X");
     scanFor(kStickProbeY, "right stick Y");
+    // places holding the X/Y pair side by side: watch who reads and writes them for 5 seconds
+    uint32_t bx, by; float fx = kStickProbeX, fy = kStickProbeY;
+    memcpy(&bx, &fx, 4); memcpy(&by, &fy, 4);
+    bx = __builtin_bswap32(bx); by = __builtin_bswap32(by);
+    std::vector<uint32_t> pairs;
+    for (uint32_t a = 0x10000000; a < 0x50000000 - 8 && pairs.size() < 16; a += 4)
+        if (*(const uint32_t*)gptr(a) == bx && *(const uint32_t*)gptr(a + 4) == by) pairs.push_back(a);
+    cafe::watchStart(pairs, 5);
 }
 void stickProbeStart() {}
 }

@@ -317,8 +317,127 @@ static void reportFault(const void* hostAddr) {
     dumpImportStats();
 }
 #ifdef _WIN32
+// ------------------------------------------------------------------ memory watchpoints (debugging, Windows)
+// watchStart(addresses, seconds): watches 8 bytes at each guest address for a few seconds. The guest pages
+// holding them are made inaccessible, and every access is caught, attributed to the recompiled guest function
+// that made it (by host code address), let through with a single step, and counted. A summary goes to the log.
+namespace {
+struct WatchHit { uint32_t func; uint32_t watch; uint32_t write; std::atomic<uint32_t> count; uint32_t bt[6]; };
+constexpr int kMaxHits = 256;
+WatchHit g_hits[kMaxHits];
+std::atomic<int> g_hitCount{0};
+std::atomic_flag g_hitLock = ATOMIC_FLAG_INIT;
+std::vector<uint32_t> g_watchAddrs;
+std::vector<uintptr_t> g_watchPages;
+std::atomic<bool> g_watchArmed{false};
+std::vector<std::pair<uintptr_t, uint32_t>> g_hostToGuest;   // sorted host function start -> guest address
+thread_local uintptr_t t_reprotectPage = 0;
+
+uint32_t guestFuncForHost(uintptr_t rip) {
+    auto it = std::upper_bound(g_hostToGuest.begin(), g_hostToGuest.end(), std::make_pair(rip, UINT32_MAX));
+    if (it == g_hostToGuest.begin()) return 0;
+    --it;
+    return rip - it->first < 0x40000 ? it->second : 0;   // further away than any function: not recompiled code
+}
+
+void protectWatchPages(bool on) {
+    for (uintptr_t pg : g_watchPages) { DWORD old; VirtualProtect((void*)pg, 4096, on ? PAGE_NOACCESS : PAGE_READWRITE, &old); }
+}
+
+void recordHit(uint32_t func, uint32_t watch, bool write) {
+    while (g_hitLock.test_and_set(std::memory_order_acquire)) {}
+    int n = g_hitCount.load();
+    for (int i = 0; i < n; i++)
+        if (g_hits[i].func == func && g_hits[i].watch == watch && g_hits[i].write == (uint32_t)write) { g_hits[i].count++; g_hitLock.clear(std::memory_order_release); return; }
+    if (n < kMaxHits) {
+        WatchHit& h = g_hits[n];
+        h.func = func; h.watch = watch; h.write = write; h.count = 1;
+        memset(h.bt, 0, sizeof h.bt);
+        if (t_guestCtx) {
+            h.bt[0] = t_guestCtx->lr;
+            uint32_t sp = t_guestCtx->r[1];
+            for (int k = 1; k < 6 && sp >= 0x10000000u && sp < 0x50000000u - 8; k++) {
+                uint32_t back = rd32(sp);
+                if (!back || back <= sp || back >= 0x50000000u - 8) break;
+                h.bt[k] = rd32(back + 4);
+                sp = back;
+            }
+        }
+        g_hitCount = n + 1;
+    }
+    g_hitLock.clear(std::memory_order_release);
+}
+} // namespace
+
+namespace cafe {
+void watchStart(const std::vector<uint32_t>& addrs, int seconds) {
+    if (g_watchArmed) return;
+    g_watchAddrs = addrs;
+    g_watchPages.clear();
+    for (uint32_t v : g_watchAddrs) {
+        uintptr_t pg = (uintptr_t(g_base) + v) & ~uintptr_t(4095);
+        if (std::find(g_watchPages.begin(), g_watchPages.end(), pg) == g_watchPages.end()) g_watchPages.push_back(pg);
+    }
+    static bool inited = false;
+    if (!inited) {
+        inited = true;
+        for (size_t i = 0; i < g_textTable.size(); i++)
+            if (g_textTable[i]) g_hostToGuest.push_back({uintptr_t(g_textTable[i]), uint32_t(g_textStart + i * 4)});
+        std::sort(g_hostToGuest.begin(), g_hostToGuest.end());
+        g_hostToGuest.erase(std::unique(g_hostToGuest.begin(), g_hostToGuest.end(),
+            [](auto& a, auto& b) { return a.first == b.first; }), g_hostToGuest.end());
+        log(Log::Info, "watch: %zu functions mapped", g_hostToGuest.size());
+    }
+    log(Log::Info, "watch: %zu addresses on %zu pages", g_watchAddrs.size(), g_watchPages.size());
+    if (g_watchAddrs.empty() || g_watchArmed.exchange(true)) return;
+    log(Log::Info, "watch: armed for %d s", seconds);
+    protectWatchPages(true);
+    std::thread([seconds] {
+        std::this_thread::sleep_for(std::chrono::seconds(seconds));
+        g_watchArmed = false;
+        protectWatchPages(false);
+        int n = g_hitCount.load();
+        std::vector<int> order(n);
+        for (int i = 0; i < n; i++) order[i] = i;
+        std::sort(order.begin(), order.end(), [](int a, int b) { return g_hits[a].count > g_hits[b].count; });
+        log(Log::Info, "watch: %d distinct accessors", n);
+        for (int i : order) {
+            WatchHit& h = g_hits[i];
+            log(Log::Info, "watch: %s %08X by %s%08X x%u  [bt %08X %08X %08X %08X %08X %08X]",
+                h.write ? "WRITE" : "read ", h.watch, h.func ? "func " : "host/unknown ", h.func, h.count.load(),
+                h.bt[0], h.bt[1], h.bt[2], h.bt[3], h.bt[4], h.bt[5]);
+        }
+        g_hitCount = 0;
+    }).detach();
+}
+}
+
 static LONG CALLBACK vectoredHandler(EXCEPTION_POINTERS* e) {
-    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+    const DWORD code = e->ExceptionRecord->ExceptionCode;
+    if (code == EXCEPTION_SINGLE_STEP && t_reprotectPage) {
+        // the watched access went through: close the page again
+        if (g_watchArmed) { DWORD old; VirtualProtect((void*)t_reprotectPage, 4096, PAGE_NOACCESS, &old); }
+        t_reprotectPage = 0;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (code == EXCEPTION_ACCESS_VIOLATION && !g_watchPages.empty()) {
+        uintptr_t addr = (uintptr_t)e->ExceptionRecord->ExceptionInformation[1];
+        uintptr_t pg = addr & ~uintptr_t(4095);
+        if (std::find(g_watchPages.begin(), g_watchPages.end(), pg) != g_watchPages.end()) {
+            uint32_t guest = uint32_t(addr - uintptr_t(g_base));
+            for (uint32_t w : g_watchAddrs)
+                if (guest >= w && guest < w + 8) {
+                    recordHit(guestFuncForHost((uintptr_t)e->ContextRecord->Rip), w, e->ExceptionRecord->ExceptionInformation[0] == 1);
+                    break;
+                }
+            DWORD old;
+            VirtualProtect((void*)pg, 4096, PAGE_READWRITE, &old);
+            t_reprotectPage = pg;
+            e->ContextRecord->EFlags |= 0x100;   // trap after this one instruction
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
+    if (code == EXCEPTION_ACCESS_VIOLATION) {
         reportFault((const void*)e->ExceptionRecord->ExceptionInformation[1]);
         TerminateProcess(GetCurrentProcess(), 3);
     }
@@ -326,6 +445,7 @@ static LONG CALLBACK vectoredHandler(EXCEPTION_POINTERS* e) {
 }
 void installCrashHandler() { AddVectoredExceptionHandler(1, vectoredHandler); }
 #else
+namespace cafe { void watchStart(const std::vector<uint32_t>&, int) { log(Log::Info, "watch: memory watchpoints are only available on Windows"); } }
 // Print the faulting host function and a backtrace; recompiled functions are named sub_<guest address>.
 static void segv(int, siginfo_t* si, void* uc) {
     reportFault(si->si_addr);
