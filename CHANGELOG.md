@@ -102,6 +102,14 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **No "Compiling shaders / pipelines" popups.** Cemu's corner popups are hidden; `CAFE_SHADER_OVERLAY=1` shows them for debugging.
 - Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
+### Settings menu redesign and mods
+- **New look.** The menu now dims the game and shows a rounded panel with a page list on the left. Each setting is a row with a short explanation and its control on the right. On/off settings are switches and VSync is a segmented choice. The Color page has a live preview strip. The menu uses the system font (Segoe UI on Windows) instead of the built-in pixel font, and fades in when opened.
+- **Mods.** Each mod goes in its own folder inside `mods/` (next to where the game is started), with `content/` and/or `aoc/` files that replace game and DLC files. That's the same layout as Cemu graphic packs and BCML output, so those folders can be copied in as they are. The Mods page:
+  - lists the mods with their name and description from `rules.txt`;
+  - turns each one on or off and sets the load order (higher wins);
+  - opens the folder and rescans it.
+- Mod changes apply on the next start. Cemu code patches (`.asm`) aren't supported yet; mods that have them are flagged, and their file replacements still load. The load order is saved in `settings.ini` under `[mods]`.
+
 ### Settings menu (F1)
 - **In-game settings menu.** F1 opens it (F1 or Esc closes it); it is used with the mouse, and the game ignores controller and keyboard input while it is open. Tabs:
   - **Display:** fullscreen (also F11, borderless on the monitor the window is on), VSync (off / on / low-latency), upscaling and downscaling filters, stretch or keep 16:9.

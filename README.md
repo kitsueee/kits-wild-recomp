@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 53 of 75 checklist items done (71%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 54 of 77 checklist items done (70%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -79,6 +79,8 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [ ] Shaders translated ahead of time from the user's own game files
 - [x] Settings file (`settings.ini`, live reload): colour adjustments
 - [x] In-game settings menu (F1): display, colour, graphics, overlay, controls
+- [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
+- [ ] Cemu code patches (`.asm`) in mods
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct
@@ -138,7 +140,7 @@ Input is ignored while the game window isn't focused.
 | F11 | Fullscreen on/off |
 | F9 | One-frame GPU capture (debugging) |
 
-Settings are saved to `settings.ini` in the folder the game is started from.
+Settings are saved to `settings.ini`, and mods go in `mods/`, both in the folder the game is started from.
 
 ## Building (Windows)
 

@@ -81,12 +81,18 @@ std::string serialize(const UserSettings& s) {
          "position = " << s.overlay.position << "\n"
          "fps = " << b(s.overlay.fps) << "\n"
          "drawcalls = " << b(s.overlay.drawcalls) << "\n"
-         "vram = " << b(s.overlay.vram) << "\n";
+         "vram = " << b(s.overlay.vram) << "\n\n";
+    o << "[mods]\n"
+         "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
+         "; Mods are applied when the game starts.\n";
+    for (auto& m : s.mods)
+        o << "mod = " << (m.enabled ? "on" : "off") << " | " << m.folder << "\n";
     return o.str();
 }
 
 void parse(const std::string& text, UserSettings& out) {
     std::unordered_map<std::string, std::string> kv;   // "section.key" -> value
+    std::vector<ModEntry> mods;
     std::istringstream in(text);
     std::string line, section;
     while (std::getline(in, line)) {
@@ -104,6 +110,20 @@ void parse(const std::string& text, UserSettings& out) {
         size_t c = val.find_first_of(";#");
         if (c != std::string::npos) val = trim(val.substr(0, c));
         for (auto& ch : key) ch = (char)tolower((unsigned char)ch);
+        if (section == "mods" && key == "mod") {
+            // "on | folder" (folder names may contain ';' or '#', so use the raw value)
+            std::string raw = trim(line.substr(eq + 1));
+            size_t bar = raw.find('|');
+            if (bar != std::string::npos) {
+                std::string state = trim(raw.substr(0, bar));
+                for (auto& ch : state) ch = (char)tolower((unsigned char)ch);
+                ModEntry m;
+                m.folder = trim(raw.substr(bar + 1));
+                m.enabled = !(state == "off" || state == "false" || state == "0");
+                if (!m.folder.empty()) mods.push_back(m);
+            }
+            continue;
+        }
         kv[section + "." + key] = val;
     }
     auto getf = [&](const char* k, float def, float lo, float hi) {
@@ -152,6 +172,7 @@ void parse(const std::string& text, UserSettings& out) {
     s.overlay.fps       = getb("overlay.fps", true);
     s.overlay.drawcalls = getb("overlay.drawcalls", false);
     s.overlay.vram      = getb("overlay.vram", false);
+    s.mods = mods;
     out = s;
 }
 

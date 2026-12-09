@@ -1,5 +1,9 @@
 // In-game settings menu (F1). Drawn with Dear ImGui in the renderer's overlay pass; every change is
 // applied immediately and saved to settings.ini.
+//
+// Layout: dimmed game in the background, a centred rounded panel with a sidebar of pages on the left
+// and the selected page on the right. Settings are rows: name and a short explanation on the left,
+// the control on the right.
 #include "Common/precompiled.h"
 #include "settings.h"
 #include "config/CemuConfig.h"
@@ -7,13 +11,37 @@
 #include "imgui/imgui_extension.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 
 namespace cafe {
 
 namespace {
 std::atomic<bool> s_open{false};
+std::atomic<int64_t> s_openedAtMs{0};
+
+int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// ---- palette ----
+const ImU32 kPanel      = IM_COL32(18, 21, 26, 245);
+const ImU32 kSidebar    = IM_COL32(13, 15, 19, 255);
+const ImU32 kBorder     = IM_COL32(255, 255, 255, 18);
+const ImU32 kRowLine    = IM_COL32(255, 255, 255, 12);
+const ImU32 kAccent     = IM_COL32(86, 196, 182, 255);
+const ImU32 kAccentDim  = IM_COL32(86, 196, 182, 40);
+const ImU32 kTrackOff   = IM_COL32(58, 64, 74, 255);
+const ImVec4 kText      = ImVec4(0.93f, 0.94f, 0.95f, 1.0f);
+const ImVec4 kTextDim   = ImVec4(0.58f, 0.62f, 0.67f, 1.0f);
+const ImVec4 kWarn      = ImVec4(0.96f, 0.76f, 0.38f, 1.0f);
+
+struct Fonts { ImFont* body = nullptr; ImFont* small = nullptr; ImFont* title = nullptr; ImFont* heading = nullptr; };
+Fonts g_fonts;
+float g_scale = 1.0f;
 
 ScreenPosition overlayPos(int p) {
     switch (p) {
@@ -41,37 +69,12 @@ void applyToRenderer(const UserSettings& s) {
     cfg.overlay.vram_usage = s.overlay.vram;
 }
 
-void helpMarker(const char* text) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered()) {
-        ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-        ImGui::TextUnformatted(text);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
-}
-
-bool sliderWithReset(const char* label, float* v, float lo, float hi, float def, const char* fmt = "%.2f") {
-    ImGui::PushID(label);
-    bool changed = ImGui::SliderFloat(label, v, lo, hi, fmt);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Reset")) { *v = def; changed = true; }
-    ImGui::PopID();
-    return changed;
-}
-
-void bindingRow(const char* action, const char* keyboard, const char* controller) {
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(action);
-    ImGui::TableSetColumnIndex(1); ImGui::TextUnformatted(keyboard);
-    ImGui::TableSetColumnIndex(2); ImGui::TextUnformatted(controller);
-}
-
 bool sameSettings(const UserSettings& a, const UserSettings& b) {
     const auto &da = a.display, &db = b.display;
     const auto &ca = a.color, &cb = b.color;
+    if (a.mods.size() != b.mods.size()) return false;
+    for (size_t i = 0; i < a.mods.size(); i++)
+        if (a.mods[i].folder != b.mods[i].folder || a.mods[i].enabled != b.mods[i].enabled) return false;
     return da.fullscreen == db.fullscreen && da.vsync == db.vsync && da.upscaleFilter == db.upscaleFilter &&
            da.downscaleFilter == db.downscaleFilter && da.stretch == db.stretch &&
            ca.brightness == cb.brightness && ca.contrast == cb.contrast && ca.saturation == cb.saturation &&
@@ -82,49 +85,453 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            a.overlay.drawcalls == b.overlay.drawcalls && a.overlay.vram == b.overlay.vram;
 }
 
-void applyTheme() {
-    static bool done = false;
-    if (done) return;
-    done = true;
+void applyStyle() {
     ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 8.0f;
-    st.FrameRounding = 5.0f;
-    st.GrabRounding = 5.0f;
-    st.TabRounding = 5.0f;
-    st.WindowPadding = ImVec2(16, 14);
-    st.FramePadding = ImVec2(10, 6);
-    st.ItemSpacing = ImVec2(10, 9);
+    st.WindowRounding = 14.0f * g_scale;
+    st.ChildRounding = 10.0f * g_scale;
+    st.FrameRounding = 8.0f * g_scale;
+    st.PopupRounding = 10.0f * g_scale;
+    st.GrabRounding = 20.0f * g_scale;
+    st.ScrollbarRounding = 20.0f * g_scale;
+    st.WindowBorderSize = 0.0f;
+    st.ChildBorderSize = 0.0f;
+    st.FrameBorderSize = 0.0f;
+    st.PopupBorderSize = 1.0f;
+    st.WindowPadding = ImVec2(0, 0);
+    st.FramePadding = ImVec2(12 * g_scale, 7 * g_scale);
+    st.ItemSpacing = ImVec2(10 * g_scale, 8 * g_scale);
+    st.ScrollbarSize = 8.0f * g_scale;
+    st.GrabMinSize = 16.0f * g_scale;
     ImVec4* c = st.Colors;
-    const ImVec4 accent(0.16f, 0.62f, 0.58f, 1.0f);
-    const ImVec4 accentHover(0.22f, 0.72f, 0.67f, 1.0f);
-    c[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.09f, 0.10f, 0.96f);
-    c[ImGuiCol_TitleBg] = ImVec4(0.07f, 0.09f, 0.10f, 1.0f);
-    c[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.14f, 0.15f, 1.0f);
-    c[ImGuiCol_FrameBg] = ImVec4(0.14f, 0.18f, 0.19f, 1.0f);
-    c[ImGuiCol_FrameBgHovered] = ImVec4(0.18f, 0.24f, 0.25f, 1.0f);
-    c[ImGuiCol_FrameBgActive] = ImVec4(0.20f, 0.28f, 0.29f, 1.0f);
-    c[ImGuiCol_Tab] = ImVec4(0.12f, 0.16f, 0.17f, 1.0f);
-    c[ImGuiCol_TabHovered] = accentHover;
-    c[ImGuiCol_TabActive] = accent;
-    c[ImGuiCol_Button] = ImVec4(0.14f, 0.20f, 0.21f, 1.0f);
-    c[ImGuiCol_ButtonHovered] = accentHover;
-    c[ImGuiCol_ButtonActive] = accent;
-    c[ImGuiCol_SliderGrab] = accent;
-    c[ImGuiCol_SliderGrabActive] = accentHover;
-    c[ImGuiCol_CheckMark] = accentHover;
-    c[ImGuiCol_Header] = ImVec4(0.14f, 0.20f, 0.21f, 1.0f);
-    c[ImGuiCol_HeaderHovered] = accentHover;
-    c[ImGuiCol_HeaderActive] = accent;
-    c[ImGuiCol_Separator] = ImVec4(0.20f, 0.26f, 0.27f, 1.0f);
+    c[ImGuiCol_Text] = kText;
+    c[ImGuiCol_TextDisabled] = kTextDim;
+    c[ImGuiCol_WindowBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.10f, 0.13f, 0.98f);
+    c[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.08f);
+    c[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.18f, 0.22f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.23f, 0.28f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.26f, 0.31f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.16f, 0.18f, 0.22f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
+    c[ImGuiCol_ButtonActive] = ImVec4(0.34f, 0.77f, 0.71f, 0.55f);
+    c[ImGuiCol_SliderGrab] = ImVec4(0.34f, 0.77f, 0.71f, 1.0f);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(0.46f, 0.86f, 0.80f, 1.0f);
+    c[ImGuiCol_Header] = ImVec4(0.34f, 0.77f, 0.71f, 0.20f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.34f, 0.77f, 0.71f, 0.30f);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.34f, 0.77f, 0.71f, 0.40f);
+    c[ImGuiCol_CheckMark] = ImVec4(0.46f, 0.86f, 0.80f, 1.0f);
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(1, 1, 1, 0.10f);
+    c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(1, 1, 1, 0.18f);
+    c[ImGuiCol_ScrollbarGrabActive] = ImVec4(1, 1, 1, 0.25f);
+    c[ImGuiCol_Separator] = ImVec4(1, 1, 1, 0.06f);
+    c[ImGuiCol_TableHeaderBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.025f);
+    c[ImGuiCol_TableBorderLight] = ImVec4(1, 1, 1, 0.05f);
 }
+
+// ---- widgets ----
+
+// Switch with an animated knob; returns true when toggled
+bool toggle(const char* id, bool* v) {
+    const float h = ImGui::GetFrameHeight() * 0.82f;
+    const float w = h * 1.8f;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    p.y += (ImGui::GetFrameHeight() - h) * 0.5f;
+    ImGui::InvisibleButton(id, ImVec2(w, ImGui::GetFrameHeight()));
+    bool changed = false;
+    if (ImGui::IsItemClicked()) { *v = !*v; changed = true; }
+    ImGuiID gid = ImGui::GetItemID();
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    float t = store->GetFloat(gid, *v ? 1.0f : 0.0f);
+    float target = *v ? 1.0f : 0.0f;
+    t += (target - t) * std::min(1.0f, ImGui::GetIO().DeltaTime * 18.0f);
+    store->SetFloat(gid, t);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec4 off = ImGui::ColorConvertU32ToFloat4(kTrackOff), on = ImGui::ColorConvertU32ToFloat4(kAccent);
+    ImVec4 col(off.x + (on.x - off.x) * t, off.y + (on.y - off.y) * t, off.z + (on.z - off.z) * t, ImGui::GetStyle().Alpha);
+    if (ImGui::IsItemHovered()) { col.x = std::min(1.0f, col.x + 0.05f); col.y = std::min(1.0f, col.y + 0.05f); col.z = std::min(1.0f, col.z + 0.05f); }
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::ColorConvertFloat4ToU32(col), h * 0.5f);
+    float r = h * 0.5f - 3.0f * g_scale;
+    ImVec2 knob(p.x + h * 0.5f + (w - h) * t, p.y + h * 0.5f);
+    dl->AddCircleFilled(ImVec2(knob.x, knob.y + 1.0f), r, IM_COL32(0, 0, 0, 60));
+    dl->AddCircleFilled(knob, r, IM_COL32(245, 247, 250, 255));
+    return changed;
+}
+
+// Segmented choice (for 2-5 short options); returns true when changed
+bool segmented(const char* id, int* v, const char* const* items, int count, float width) {
+    ImGui::PushID(id);
+    const float h = ImGui::GetFrameHeight();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + width, p.y + h), IM_COL32(40, 45, 54, 255), h * 0.5f);
+    const float seg = width / count;
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        ImGui::SetCursorScreenPos(ImVec2(p.x + seg * i, p.y));
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("seg", ImVec2(seg, h))) { if (*v != i) { *v = i; changed = true; } }
+        bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        ImVec2 a(p.x + seg * i + 3 * g_scale, p.y + 3 * g_scale), b(p.x + seg * (i + 1) - 3 * g_scale, p.y + h - 3 * g_scale);
+        if (*v == i) dl->AddRectFilled(a, b, kAccent, (h - 6 * g_scale) * 0.5f);
+        else if (hovered) dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 14), (h - 6 * g_scale) * 0.5f);
+        ImVec2 ts = ImGui::CalcTextSize(items[i]);
+        ImU32 tc = *v == i ? IM_COL32(10, 24, 22, 255) : ImGui::ColorConvertFloat4ToU32(hovered ? kText : kTextDim);
+        dl->AddText(ImVec2(p.x + seg * i + (seg - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f), tc, items[i]);
+    }
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+    ImGui::Dummy(ImVec2(width, 0));
+    ImGui::PopID();
+    return changed;
+}
+
+// One settings row: title + description on the left, control on the right. Call rowEnd() after the control.
+float g_controlWidth = 260.0f;
+float g_rowTop = 0.0f, g_rowTextBottom = 0.0f, g_rowLeft = 0.0f;
+void rowBegin(const char* title, const char* desc) {
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float textWidth = avail - g_controlWidth - 24 * g_scale;
+    ImVec2 start = ImGui::GetCursorScreenPos();
+    g_rowTop = start.y;
+    g_rowLeft = start.x;
+    ImGui::BeginGroup();
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+    ImGui::TextUnformatted(title);
+    if (desc && *desc) {
+        ImGui::PushFont(g_fonts.small);
+        ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+        ImGui::TextWrapped("%s", desc);
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::EndGroup();
+    g_rowTextBottom = ImGui::GetItemRectMax().y;
+    const float textH = g_rowTextBottom - start.y;
+    // control vertically centred against the text block
+    float y = start.y + std::max(0.0f, (textH - ImGui::GetFrameHeight()) * 0.5f);
+    ImGui::SetCursorScreenPos(ImVec2(start.x + avail - g_controlWidth, y));
+    ImGui::BeginGroup();
+}
+void rowEnd() {
+    ImGui::EndGroup();
+    float bottom = std::max(g_rowTextBottom, ImGui::GetItemRectMax().y);
+    ImGui::SetCursorScreenPos(ImVec2(g_rowLeft, bottom + 12 * g_scale));
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + ImGui::GetContentRegionAvail().x, p.y), kRowLine);
+    ImGui::Dummy(ImVec2(0, 12 * g_scale));
+}
+
+void sectionLabel(const char* text) {
+    ImGui::Dummy(ImVec2(0, 4 * g_scale));
+    ImGui::PushFont(g_fonts.small);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kAccent));
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, 2 * g_scale));
+}
+
+bool slider(const char* id, float* v, float lo, float hi, float def, const char* fmt = "%.2f") {
+    ImGui::PushID(id);
+    const float resetW = ImGui::CalcTextSize("Reset").x + ImGui::GetStyle().FramePadding.x * 2;
+    ImGui::SetNextItemWidth(g_controlWidth - resetW - ImGui::GetStyle().ItemSpacing.x);
+    bool changed = ImGui::SliderFloat("##s", v, lo, hi, fmt);
+    ImGui::SameLine();
+    bool isDefault = std::fabs(*v - def) < 1e-4f;
+    ImGui::BeginDisabled(isDefault);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+    if (ImGui::Button("Reset", ImVec2(resetW, 0))) { *v = def; changed = true; }
+    ImGui::PopStyleVar();
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    return changed;
+}
+
+bool combo(const char* id, int* v, const char* const* items, int count) {
+    ImGui::SetNextItemWidth(g_controlWidth);
+    return ImGui::Combo(id, v, items, count);
+}
+
+bool pillButton(const char* label, bool primary = false, float width = 0) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
+    if (primary) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(kAccent));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.46f, 0.86f, 0.80f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.04f, 0.09f, 0.09f, 1.0f));
+    }
+    bool r = ImGui::Button(label, ImVec2(width, 0));
+    if (primary) ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar();
+    return r;
+}
+
+void pageHeader(const char* title, const char* subtitle) {
+    ImGui::PushFont(g_fonts.heading);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    if (subtitle) {
+        ImGui::PushFont(g_fonts.small);
+        ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+        ImGui::TextWrapped("%s", subtitle);
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    }
+    ImGui::Dummy(ImVec2(0, 10 * g_scale));
+}
+
+// ---- pages ----
+enum Page { kDisplay, kColor, kGraphics, kMods, kOverlay, kAudio, kControls, kAbout, kPageCount };
+const char* kPageNames[kPageCount] = {"Display", "Color", "Graphics", "Mods", "Overlay", "Audio", "Controls", "About"};
+int g_page = kDisplay;
+
+void pageDisplay(UserSettings& n) {
+    pageHeader("Display", "How the picture is shown in the window.");
+    rowBegin("Fullscreen", "Borderless, on the monitor the window is on. F11 toggles it anywhere.");
+    toggle("fs", &n.display.fullscreen);
+    rowEnd();
+    rowBegin("VSync", "Low latency keeps tear-free output with less input delay. The game itself always runs at its normal speed.");
+    const char* vs[] = {"Off", "On", "Low latency"};
+    segmented("vsync", &n.display.vsync, vs, 3, g_controlWidth);
+    rowEnd();
+    rowBegin("Keep 16:9", "Off stretches the picture to fill the window.");
+    bool keep = !n.display.stretch;
+    if (toggle("aspect", &keep)) n.display.stretch = !keep;
+    rowEnd();
+    sectionLabel("SCALING");
+    const char* filters[] = {"Bilinear", "Bicubic", "Bicubic Hermite", "Nearest"};
+    rowBegin("Upscaling filter", "When the window is larger than the game's 1280x720 image. Bicubic is sharpest; Nearest keeps hard pixels.");
+    combo("##up", &n.display.upscaleFilter, filters, 4);
+    rowEnd();
+    rowBegin("Downscaling filter", "When the window is smaller than the game's image.");
+    combo("##down", &n.display.downscaleFilter, filters, 4);
+    rowEnd();
+}
+
+void colorPreview(const ColorSettings& c) {
+    // a strip of swatches passed through the same adjustment as the output shader, so changes show here too
+    const float sw[][3] = {{0.92f, 0.80f, 0.60f}, {0.35f, 0.55f, 0.85f}, {0.40f, 0.70f, 0.35f}, {0.80f, 0.35f, 0.30f}, {0.5f, 0.5f, 0.5f}, {0.15f, 0.15f, 0.17f}};
+    const float gain[3] = {c.red * (1.0f + 0.2f * c.warmth), c.green * (1.0f + 0.03f * c.warmth), c.blue * (1.0f - 0.2f * c.warmth)};
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float h = 26 * g_scale, gap = 6 * g_scale;
+    const float w = (avail - gap * 5) / 6;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    for (int i = 0; i < 6; i++) {
+        float col[3];
+        for (int k = 0; k < 3; k++) col[k] = sw[i][k] * gain[k];
+        float l = 0.2126f * col[0] + 0.7152f * col[1] + 0.0722f * col[2];
+        for (int k = 0; k < 3; k++) {
+            float v = l + (col[k] - l) * c.saturation;
+            v = (v - 0.5f) * c.contrast + 0.5f;
+            v *= c.brightness;
+            col[k] = std::pow(std::clamp(v, 0.0f, 1.0f), 1.0f / c.gamma);
+        }
+        ImVec2 a(p.x + i * (w + gap), p.y);
+        dl->AddRectFilled(a, ImVec2(a.x + w, a.y + h), ImGui::ColorConvertFloat4ToU32(ImVec4(col[0], col[1], col[2], ImGui::GetStyle().Alpha)), 6 * g_scale);
+    }
+    ImGui::Dummy(ImVec2(avail, h + 10 * g_scale));
+}
+
+void pageColor(UserSettings& n) {
+    pageHeader("Color", "Fine-tune the final picture. Changes show instantly.");
+    colorPreview(n.color);
+    rowBegin("Brightness", nullptr);  slider("br", &n.color.brightness, 0.5f, 1.5f, 1.0f); rowEnd();
+    rowBegin("Contrast", nullptr);    slider("co", &n.color.contrast, 0.5f, 1.5f, 1.0f);   rowEnd();
+    rowBegin("Saturation", "0 is black and white.");  slider("sa", &n.color.saturation, 0.0f, 2.0f, 1.0f); rowEnd();
+    rowBegin("Gamma", "Higher lifts dark areas, lower deepens them.");  slider("ga", &n.color.gamma, 0.5f, 2.0f, 1.0f); rowEnd();
+    rowBegin("Warmth", "Left is cooler and bluer, right is warmer. Try a little to the left if it looks too orange.");
+    slider("wa", &n.color.warmth, -1.0f, 1.0f, 0.0f, "%+.2f");
+    rowEnd();
+    sectionLabel("CHANNELS");
+    rowBegin("Red", nullptr);   slider("r", &n.color.red, 0.5f, 1.5f, 1.0f);   rowEnd();
+    rowBegin("Green", nullptr); slider("g", &n.color.green, 0.5f, 1.5f, 1.0f); rowEnd();
+    rowBegin("Blue", nullptr);  slider("b", &n.color.blue, 0.5f, 1.5f, 1.0f);  rowEnd();
+    if (pillButton("Reset all colors")) n.color = ColorSettings{};
+}
+
+void pageGraphics(UserSettings& n, const UserSettings& atStart) {
+    pageHeader("Graphics", "Shader and pipeline behaviour.");
+    rowBegin("Fast-linked pipelines", "Builds pipelines from reusable parts so new effects appear with less stutter. Needs a recent GPU driver.");
+    toggle("gpl", &n.graphics.fastPipelines);
+    rowEnd();
+    if (n.graphics.fastPipelines != atStart.graphics.fastPipelines) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextUnformatted("Restart the game to apply.");
+        ImGui::PopStyleColor();
+        ImGui::Dummy(ImVec2(0, 6 * g_scale));
+    }
+    rowBegin("Never skip drawing", "On: nothing pops in late, but the game may pause briefly on a new shader. Off: smooth, but a new object can appear a moment late.");
+    toggle("wait", &n.graphics.waitForShaders);
+    rowEnd();
+    rowBegin("Shader compile notices", "A small notice in the corner while new shaders are being built.");
+    toggle("pop", &n.graphics.shaderPopups);
+    rowEnd();
+}
+
+std::vector<ModInfo> g_modsCache;
+bool g_modsLoaded = false;
+
+void pageMods(UserSettings& n) {
+    pageHeader("Mods", "Mods replace game files. Put each mod in its own folder inside mods/, with a content and/or aoc folder. "
+                       "That's the same layout as Cemu graphic packs and BCML output, so those folders can be copied in as they are.");
+    bool refresh = false;
+    if (!g_modsLoaded) { refresh = true; g_modsLoaded = true; }
+    if (pillButton("Open mods folder", true)) modsOpenFolder();
+    ImGui::SameLine();
+    if (pillButton("Refresh")) refresh = true;
+    if (refresh) {
+        g_modsCache = modsList(true);           // also adds new folders to settings.ini
+        n = settingsGet();                      // pick up that updated list
+    }
+    ImGui::Dummy(ImVec2(0, 6 * g_scale));
+
+    if (modsPendingRestart(n)) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextUnformatted("Restart the game to apply mod changes.");
+        ImGui::PopStyleColor();
+        ImGui::Dummy(ImVec2(0, 4 * g_scale));
+    }
+    if (n.mods.empty()) {
+        ImGui::Dummy(ImVec2(0, 20 * g_scale));
+        ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+        ImGui::TextWrapped("No mods yet. Open the mods folder, copy a mod folder in, then press Refresh.");
+        ImGui::PopStyleColor();
+        return;
+    }
+    sectionLabel("LOAD ORDER  -  WHEN TWO MODS CHANGE THE SAME FILE, THE HIGHER ONE WINS");
+    int moveFrom = -1, moveTo = -1;
+    for (size_t i = 0; i < n.mods.size(); i++) {
+        ModEntry& e = n.mods[i];
+        const ModInfo* info = nullptr;
+        for (auto& m : g_modsCache) if (m.folder == e.folder) { info = &m; break; }
+        ImGui::PushID((int)i);
+        std::string desc;
+        if (info) {
+            if (!info->description.empty()) desc = info->description + "\n";
+            desc += std::to_string(info->fileCount) + " files";
+            if (info->hasContent && info->hasAoc) desc += " (game + DLC)";
+            else if (info->hasAoc) desc += " (DLC)";
+            if (!info->hasContent && !info->hasAoc) desc += " - no content or aoc folder, nothing to load";
+            if (info->folder != info->name) desc += "   mods/" + info->folder;
+        }
+        const float saved = g_controlWidth;
+        const float bw = ImGui::GetFrameHeight();
+        g_controlWidth = bw * 2 + ImGui::GetStyle().ItemSpacing.x * 2 + ImGui::GetFrameHeight() * 0.82f * 1.8f;
+        rowBegin(info ? info->name.c_str() : e.folder.c_str(), desc.c_str());
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, bw * 0.5f);
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { moveFrom = (int)i; moveTo = (int)i - 1; }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i + 1 == n.mods.size());
+        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { moveFrom = (int)i; moveTo = (int)i + 1; }
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar();
+        ImGui::SameLine();
+        toggle("on", &e.enabled);
+        rowEnd();
+        g_controlWidth = saved;
+        if (info && info->hasCodePatches) {
+            ImGui::PushFont(g_fonts.small);
+            ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+            ImGui::TextWrapped("This mod also has Cemu code patches, which aren't supported yet. Its file replacements still load.");
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0, 6 * g_scale));
+        }
+        ImGui::PopID();
+    }
+    if (moveFrom >= 0 && moveTo >= 0 && moveTo < (int)n.mods.size())
+        std::swap(n.mods[moveFrom], n.mods[moveTo]);
+}
+
+void pageOverlay(UserSettings& n) {
+    pageHeader("Overlay", "A small stats readout over the game.");
+    rowBegin("Position", nullptr);
+    const char* positions[] = {"Off", "Top left", "Top right", "Bottom left", "Bottom right"};
+    combo("##pos", &n.overlay.position, positions, 5);
+    rowEnd();
+    ImGui::BeginDisabled(n.overlay.position == 0);
+    rowBegin("Frame rate", nullptr);           toggle("fps", &n.overlay.fps);       rowEnd();
+    rowBegin("Draw calls per frame", nullptr); toggle("dc", &n.overlay.drawcalls);  rowEnd();
+    rowBegin("Video memory use", nullptr);     toggle("vram", &n.overlay.vram);     rowEnd();
+    ImGui::EndDisabled();
+}
+
+void pageAudio() {
+    pageHeader("Audio", nullptr);
+    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+    ImGui::TextWrapped("Sound isn't implemented yet. Volume and output device settings will appear here once it is.");
+    ImGui::PopStyleColor();
+}
+
+void pageControls() {
+    pageHeader("Controls", "Keyboard and the first connected controller work at the same time. Rebinding is coming later.");
+    const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX;
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10 * g_scale, 7 * g_scale));
+    if (ImGui::BeginTable("bindings", 3, flags)) {
+        ImGui::TableSetupColumn("GAMEPAD");
+        ImGui::TableSetupColumn("KEYBOARD");
+        ImGui::TableSetupColumn("CONTROLLER");
+        ImGui::PushFont(g_fonts.small);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kAccent));
+        ImGui::TableHeadersRow();
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        const char* rows[][3] = {
+            {"Move", "W A S D", "Left stick"}, {"Camera", "I J K L", "Right stick"},
+            {"A", "Enter", "A / Cross"}, {"B", "Backspace", "B / Circle"},
+            {"X", "X", "X / Square"}, {"Y", "Y", "Y / Triangle"},
+            {"L / R", "Q / E", "LB / RB"}, {"ZL / ZR", "1 / 3", "LT / RT"},
+            {"+  (menu)", "P", "Start"}, {"-  (map)", "M", "Back / View"},
+            {"Left stick click", "F", "Left stick click"}, {"Right stick click", "H", "Right stick click"},
+            {"D-pad", "Arrow keys", "D-pad"},
+            {"Settings", "F1", ""}, {"Fullscreen", "F11", ""},
+        };
+        for (auto& r : rows) {
+            ImGui::TableNextRow();
+            for (int c = 0; c < 3; c++) {
+                ImGui::TableSetColumnIndex(c);
+                if (c == 0) ImGui::TextUnformatted(r[c]);
+                else { ImGui::PushStyleColor(ImGuiCol_Text, kTextDim); ImGui::TextUnformatted(r[c]); ImGui::PopStyleColor(); }
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::PopStyleVar();
+}
+
+void pageAbout() {
+    pageHeader("About", nullptr);
+    ImGui::TextWrapped("Breath of the Wild, statically recompiled from the Wii U version (v1.5.0) and running natively on PC.");
+    ImGui::Dummy(ImVec2(0, 6 * g_scale));
+    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+    ImGui::TextWrapped("Runs from your own dump of your own copy of the game. No game files are included or downloaded.");
+    ImGui::Dummy(ImVec2(0, 6 * g_scale));
+    ImGui::TextWrapped("Graphics, GX2 and shader translation are based on Cemu (MPL-2.0).");
+    ImGui::Dummy(ImVec2(0, 6 * g_scale));
+    ImGui::TextWrapped("Settings are saved to settings.ini, and mods go in the mods folder, both in the folder the game was started from.");
+    ImGui::PopStyleColor();
+}
+
 } // namespace
 
 bool settingsUiIsOpen() { return s_open.load(); }
-void settingsUiToggle() { s_open = !s_open.load(); }
+void settingsUiToggle() {
+    bool open = !s_open.load();
+    if (open) { s_openedAtMs = nowMs(); g_modsLoaded = false; }
+    s_open = open;
+}
 
 void settingsUiRender() {
     UserSettings s = settingsGet();
     applyToRenderer(s);
+    static const UserSettings s_atStart = s;   // for "restart to apply" notes
 
     ImGuiIO& io = ImGui::GetIO();
     MouseState m = windowGetMouse();
@@ -138,149 +545,143 @@ void settingsUiRender() {
     WindowSystem::GetWindowPhysSize(w, h);
     if (w <= 0 || h <= 0)
         return;
-    const float scale = std::max(1.0f, h / 900.0f);
-    ImFont* font = ImGui_GetFont(std::round(17.0f * scale));
-    if (!font)
-        return; // font is created before the next frame
+    g_scale = std::clamp(h / 900.0f, 0.8f, 3.0f);
+    g_fonts.body = ImGui_GetFont(std::round(17.0f * g_scale));
+    g_fonts.small = ImGui_GetFont(std::round(14.0f * g_scale));
+    g_fonts.heading = ImGui_GetFont(std::round(26.0f * g_scale));
+    g_fonts.title = ImGui_GetFont(std::round(15.0f * g_scale));
+    if (!g_fonts.body || !g_fonts.small || !g_fonts.heading || !g_fonts.title)
+        return; // fonts are created before the next frame
 
-    applyTheme();
-    ImGui::PushFont(font);
-    const ImVec2 size(std::min(w * 0.9f, 760.0f * scale), std::min(h * 0.9f, 620.0f * scale));
-    ImGui::SetNextWindowPos(ImVec2(w * 0.5f, h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    // fade and slight rise when opening
+    float t = std::clamp((nowMs() - s_openedAtMs.load()) / 160.0f, 0.0f, 1.0f);
+    float ease = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+
+    ImGuiStyle backup = ImGui::GetStyle();
+    applyStyle();
+    ImGui::PushFont(g_fonts.body);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::max(0.01f, ease));
+
+    // dim the game
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(4, 6, 9, (int)(150 * ease)));
+
+    const ImVec2 size(std::min(w * 0.92f, 940.0f * g_scale), std::min(h * 0.88f, 640.0f * g_scale));
+    const ImVec2 pos(w * 0.5f - size.x * 0.5f, h * 0.5f - size.y * 0.5f + (1.0f - ease) * 16.0f * g_scale);
+    ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
-    ImGui::SetNextWindowFocus();
-    bool open = true;
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
-    if (ImGui::Begin("Settings  (F1 to close)", &open, flags)) {
-        UserSettings n = s;
-        const float labelWidth = ImGui::GetFontSize() * 14.0f;
-        if (ImGui::BeginTabBar("tabs")) {
-            if (ImGui::BeginTabItem("Display")) {
-                ImGui::PushItemWidth(labelWidth);
-                ImGui::Checkbox("Fullscreen", &n.display.fullscreen);
-                helpMarker("Borderless fullscreen on the current monitor. F11 also toggles it.");
-                const char* vsyncNames[] = {"Off", "On", "On (low latency, mailbox)"};
-                ImGui::Combo("VSync", &n.display.vsync, vsyncNames, 3);
-                helpMarker("Off can tear. The game's own speed is not affected: it still runs at its normal 30 fps.");
-                const char* filters[] = {"Bilinear (smooth)", "Bicubic (sharper)", "Bicubic Hermite", "Nearest (pixelated)"};
-                ImGui::Combo("Upscaling filter", &n.display.upscaleFilter, filters, 4);
-                helpMarker("Used when the window is larger than the game's 1280x720 image.");
-                ImGui::Combo("Downscaling filter", &n.display.downscaleFilter, filters, 4);
-                helpMarker("Used when the window is smaller than the game's image.");
-                ImGui::Checkbox("Stretch to window", &n.display.stretch);
-                helpMarker("Off keeps the 16:9 picture with black bars when the window has a different shape.");
-                ImGui::PopItemWidth();
-                ImGui::EndTabItem();
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoScrollWithMouse;
+    bool close = false;
+    UserSettings n = s;
+    if (ImGui::Begin("##settings", nullptr, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float r = 14.0f * g_scale;
+        const float sideW = 210.0f * g_scale;
+        // shadow, panel, sidebar
+        ImDrawList* bg = ImGui::GetBackgroundDrawList();
+        for (int i = 6; i >= 1; i--)
+            bg->AddRectFilled(ImVec2(pos.x - i * 2.0f, pos.y - i * 2.0f + 6 * g_scale), ImVec2(pos.x + size.x + i * 2.0f, pos.y + size.y + i * 2.0f + 6 * g_scale),
+                              IM_COL32(0, 0, 0, (int)(14 * ease)), r + i * 2.0f);
+        dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), kPanel, r);
+        dl->AddRectFilled(pos, ImVec2(pos.x + sideW, pos.y + size.y), kSidebar, r, ImDrawFlags_RoundCornersLeft);
+        dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), kBorder, r);
+
+        // ---- sidebar ----
+        const float pad = 18.0f * g_scale;
+        ImGui::PushFont(g_fonts.title);
+        dl->AddText(ImVec2(pos.x + pad + 8 * g_scale, pos.y + pad + 6 * g_scale), kAccent, "SETTINGS");
+        ImGui::PopFont();
+        float y = pos.y + pad + 44 * g_scale;
+        const float itemH = 38.0f * g_scale;
+        for (int i = 0; i < kPageCount; i++) {
+            ImVec2 a(pos.x + 10 * g_scale, y), b(pos.x + sideW - 10 * g_scale, y + itemH);
+            ImGui::SetCursorScreenPos(a);
+            ImGui::PushID(i);
+            if (ImGui::InvisibleButton("nav", ImVec2(b.x - a.x, itemH))) g_page = i;
+            bool hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            if (g_page == i) {
+                dl->AddRectFilled(a, b, kAccentDim, 8 * g_scale);
+                dl->AddRectFilled(ImVec2(a.x, a.y + 9 * g_scale), ImVec2(a.x + 3 * g_scale, b.y - 9 * g_scale), kAccent, 2 * g_scale);
+            } else if (hovered) {
+                dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 10), 8 * g_scale);
             }
-            if (ImGui::BeginTabItem("Color")) {
-                ImGui::TextWrapped("Adjusts the final picture. Changes show immediately.");
-                ImGui::Spacing();
-                ImGui::PushItemWidth(labelWidth);
-                sliderWithReset("Brightness", &n.color.brightness, 0.5f, 1.5f, 1.0f);
-                sliderWithReset("Contrast", &n.color.contrast, 0.5f, 1.5f, 1.0f);
-                sliderWithReset("Saturation", &n.color.saturation, 0.0f, 2.0f, 1.0f);
-                sliderWithReset("Gamma", &n.color.gamma, 0.5f, 2.0f, 1.0f);
-                helpMarker("Above 1 lifts dark areas, below 1 deepens them.");
-                sliderWithReset("Warmth", &n.color.warmth, -1.0f, 1.0f, 0.0f);
-                helpMarker("Negative is cooler and bluer, positive is warmer and more orange. Try -0.1 to -0.3 if the picture looks too orange.");
-                ImGui::Separator();
-                ImGui::TextUnformatted("Channels");
-                sliderWithReset("Red", &n.color.red, 0.5f, 1.5f, 1.0f);
-                sliderWithReset("Green", &n.color.green, 0.5f, 1.5f, 1.0f);
-                sliderWithReset("Blue", &n.color.blue, 0.5f, 1.5f, 1.0f);
-                ImGui::PopItemWidth();
-                ImGui::Spacing();
-                if (ImGui::Button("Reset all colors"))
-                    n.color = ColorSettings{};
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Graphics")) {
-                ImGui::Checkbox("Fast-linked pipelines", &n.graphics.fastPipelines);
-                helpMarker("Builds pipelines from reusable parts, which cuts shader stutter. Needs a GPU driver with VK_EXT_graphics_pipeline_library (recent NVIDIA, AMD and Intel drivers have it).");
-                if (n.graphics.fastPipelines != s.graphics.fastPipelines || ImGui::IsItemHovered())
-                    ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1.0f), "Takes effect after restarting the game.");
-                ImGui::Checkbox("Never skip drawing while shaders compile", &n.graphics.waitForShaders);
-                helpMarker("On: nothing pops in late, but the game can pause briefly the first time it sees a new shader.\nOff: no pauses, but a new object can appear a moment late.");
-                ImGui::Checkbox("Show shader compiling popups", &n.graphics.shaderPopups);
-                helpMarker("Shows a small notice in the corner while new shaders and pipelines are being built.");
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Overlay")) {
-                ImGui::PushItemWidth(labelWidth);
-                const char* positions[] = {"Off", "Top left", "Top right", "Bottom left", "Bottom right"};
-                ImGui::Combo("Stats overlay", &n.overlay.position, positions, 5);
-                ImGui::PopItemWidth();
-                ImGui::BeginDisabled(n.overlay.position == 0);
-                ImGui::Checkbox("Frame rate", &n.overlay.fps);
-                ImGui::Checkbox("Draw calls per frame", &n.overlay.drawcalls);
-                ImGui::Checkbox("Video memory use", &n.overlay.vram);
-                ImGui::EndDisabled();
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Audio")) {
-                ImGui::TextWrapped("Sound isn't implemented yet. Volume and output settings will appear here once it is.");
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Controls")) {
-                ImGui::TextWrapped("Keyboard and the first connected controller both work at the same time. Changing the layout isn't supported yet.");
-                ImGui::Spacing();
-                if (ImGui::BeginTable("bindings", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
-                                      ImVec2(0, ImGui::GetContentRegionAvail().y))) {
-                    ImGui::TableSetupScrollFreeze(0, 1);
-                    ImGui::TableSetupColumn("Wii U GamePad");
-                    ImGui::TableSetupColumn("Keyboard");
-                    ImGui::TableSetupColumn("Controller");
-                    ImGui::TableHeadersRow();
-                    bindingRow("Left stick", "W A S D", "Left stick");
-                    bindingRow("Right stick (camera)", "I J K L", "Right stick");
-                    bindingRow("A", "Enter", "A / Cross");
-                    bindingRow("B", "Backspace", "B / Circle");
-                    bindingRow("X", "X", "X / Square");
-                    bindingRow("Y", "Y", "Y / Triangle");
-                    bindingRow("L / R", "Q / E", "LB / RB");
-                    bindingRow("ZL / ZR", "1 / 3", "LT / RT");
-                    bindingRow("+ (pause menu)", "P", "Start / Menu");
-                    bindingRow("- (map)", "M", "Back / View");
-                    bindingRow("Left stick click", "F", "Left stick click");
-                    bindingRow("Right stick click", "H", "Right stick click");
-                    bindingRow("D-pad", "Arrow keys", "D-pad");
-                    bindingRow("Settings menu", "F1", "-");
-                    bindingRow("Fullscreen", "F11", "-");
-                    bindingRow("GPU capture (debug)", "F9", "-");
-                    ImGui::EndTable();
-                }
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("About")) {
-                ImGui::TextWrapped("The Legend of Zelda: Breath of the Wild, statically recompiled from the Wii U version (v1.5.0) and run natively on PC.");
-                ImGui::Spacing();
-                ImGui::TextWrapped("The game runs from your own dump of your own copy. No game files are included or downloaded.");
-                ImGui::Spacing();
-                ImGui::TextWrapped("Graphics, GX2 and shader translation are based on Cemu (MPL-2.0).");
-                ImGui::Spacing();
-                ImGui::TextWrapped("Settings are saved to settings.ini in the folder the game was started from.");
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
+            ImVec2 ts = ImGui::CalcTextSize(kPageNames[i]);
+            dl->AddText(ImVec2(a.x + 16 * g_scale, a.y + (itemH - ts.y) * 0.5f),
+                        ImGui::ColorConvertFloat4ToU32((g_page == i || hovered) ? kText : kTextDim), kPageNames[i]);
+            y += itemH + 2 * g_scale;
+        }
+        ImGui::PushFont(g_fonts.small);
+        const char* hint = "F1 or Esc to close";
+        ImVec2 hs = ImGui::CalcTextSize(hint);
+        dl->AddText(ImVec2(pos.x + pad + 8 * g_scale, pos.y + size.y - pad - hs.y), ImGui::ColorConvertFloat4ToU32(kTextDim), hint);
+        ImGui::PopFont();
+
+        // ---- close button (top right) ----
+        {
+            const float cs = 30.0f * g_scale;
+            ImVec2 c(pos.x + size.x - pad - cs + 4 * g_scale, pos.y + pad - 4 * g_scale);
+            ImGui::SetCursorScreenPos(c);
+            if (ImGui::InvisibleButton("close", ImVec2(cs, cs))) close = true;
+            bool hov = ImGui::IsItemHovered();
+            ImVec2 mid(c.x + cs * 0.5f, c.y + cs * 0.5f);
+            if (hov) dl->AddCircleFilled(mid, cs * 0.5f, IM_COL32(255, 255, 255, 18));
+            const float k = cs * 0.18f;
+            ImU32 xc = ImGui::ColorConvertFloat4ToU32(hov ? kText : kTextDim);
+            dl->AddLine(ImVec2(mid.x - k, mid.y - k), ImVec2(mid.x + k, mid.y + k), xc, 1.6f * g_scale);
+            dl->AddLine(ImVec2(mid.x - k, mid.y + k), ImVec2(mid.x + k, mid.y - k), xc, 1.6f * g_scale);
         }
 
-        // bottom bar
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().WindowPadding.y);
-        ImGui::Separator();
-        if (ImGui::Button("Restore all defaults"))
+        // ---- content ----
+        const float contentX = pos.x + sideW + 28 * g_scale;
+        const float contentW = size.x - sideW - 28 * g_scale - 24 * g_scale;
+        const float footerH = 58.0f * g_scale;
+        ImGui::SetCursorScreenPos(ImVec2(contentX, pos.y + pad));
+        g_controlWidth = std::min(300.0f * g_scale, contentW * 0.45f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 4 * g_scale));
+        if (ImGui::BeginChild("content", ImVec2(contentW, size.y - pad - footerH), false, ImGuiWindowFlags_AlwaysUseWindowPadding)) {
+            // leave room for the scrollbar so controls don't jump when it appears
+            ImGui::PushItemWidth(-1);
+            switch (g_page) {
+            case kDisplay: pageDisplay(n); break;
+            case kColor: pageColor(n); break;
+            case kGraphics: pageGraphics(n, s_atStart); break;
+            case kMods: pageMods(n); break;
+            case kOverlay: pageOverlay(n); break;
+            case kAudio: pageAudio(); break;
+            case kControls: pageControls(); break;
+            case kAbout: pageAbout(); break;
+            }
+            ImGui::PopItemWidth();
+            ImGui::Dummy(ImVec2(0, 8 * g_scale));
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+
+        // ---- footer ----
+        const float fy = pos.y + size.y - footerH;
+        dl->AddLine(ImVec2(pos.x + sideW, fy), ImVec2(pos.x + size.x, fy), kRowLine);
+        const float by = fy + (footerH - ImGui::GetFrameHeight()) * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(contentX, by));
+        if (pillButton("Restore defaults")) {
+            auto mods = n.mods;
             n = UserSettings{};
-        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize("Close").x - ImGui::GetStyle().FramePadding.x * 2);
-        if (ImGui::Button("Close"))
-            open = false;
-
-        if (!sameSettings(n, s)) {
-            settingsSet(n);
-            applyToRenderer(n);
+            n.mods = mods;   // keep the installed mods and their order
         }
+        const float doneW = 110 * g_scale;
+        ImGui::SetCursorScreenPos(ImVec2(pos.x + size.x - 24 * g_scale - doneW, by));
+        if (pillButton("Done", true, doneW)) close = true;
     }
     ImGui::End();
+    ImGui::PopStyleVar();
     ImGui::PopFont();
-    if (!open)
+    ImGui::GetStyle() = backup;
+
+    if (!sameSettings(n, s)) {
+        settingsSet(n);
+        applyToRenderer(n);
+    }
+    if (close)
         s_open = false;
 }
 

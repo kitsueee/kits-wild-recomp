@@ -5,6 +5,9 @@
 // to the file straight away.
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace cafe {
 
 struct ColorSettings {
@@ -39,12 +42,36 @@ struct OverlaySettings {
     bool vram      = false;
 };
 
+// A mod is a folder in mods/ with content/ and/or aoc/ files that replace game files.
+struct ModEntry {
+    std::string folder;     // folder name inside mods/
+    bool enabled = true;
+};
+
 struct UserSettings {
     DisplaySettings display;
     ColorSettings color;
     GraphicsSettings graphics;
     OverlaySettings overlay;
+    std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
 };
+
+// ---- mods (mods.cpp) ----
+struct ModInfo {
+    std::string folder;
+    std::string name;          // from rules.txt if present, otherwise the folder name
+    std::string description;
+    bool enabled = true;
+    bool hasContent = false;   // content/ (game files)
+    bool hasAoc = false;       // aoc/ (DLC files)
+    bool hasCodePatches = false; // Cemu code patches (*.asm / patches.txt) - not supported yet
+    size_t fileCount = 0;
+};
+std::string modsFolder();                       // absolute path of mods/ (created if missing)
+std::vector<ModInfo> modsList(bool rescan);     // in load order, merged with settings; rescan re-reads the folder
+void modsApplyAtStartup();                      // layers enabled mods over the game files (main.cpp)
+bool modsPendingRestart(const UserSettings& s); // mod choices differ from what this run started with
+void modsOpenFolder();                          // opens mods/ in the file manager
 
 // Current settings, re-reading settings.ini if it changed (checked at most twice a second).
 UserSettings settingsGet();

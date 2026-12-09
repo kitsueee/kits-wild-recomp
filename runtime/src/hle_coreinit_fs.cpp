@@ -18,6 +18,7 @@ namespace cafe {
 
 static std::vector<std::string> g_contentRoots;   // highest priority first
 static std::string g_aocRoot;
+static std::vector<std::string> g_modAocRoots;     // mods' aoc folders, highest priority first (read-only, over the DLC)
 static std::string g_saveRoot = "save";
 
 void fsSetTitleRoots(const std::vector<std::string>& lowToHigh, const std::string& aoc) {
@@ -46,6 +47,8 @@ static bool resolve(std::string path, std::string& host, bool forWrite) {
         if (g_aocRoot.empty()) return false;
         auto slash = path.find('/', 5);
         std::string rel = slash == std::string::npos ? "" : path.substr(slash);
+        if (!forWrite)
+            for (auto& r : g_modAocRoots) if (resolveIn(r, rel, host, true)) return true;
         return resolveIn(g_aocRoot, rel, host, !forWrite);
     }
     if (path.rfind("/vol/save", 0) == 0) {
@@ -56,6 +59,14 @@ static bool resolve(std::string path, std::string& host, bool forWrite) {
     return false;
 }
 bool fsResolve(const std::string& p, std::string& h) { return resolve(p, h, false); }
+// Mods: each enabled mod's content/ and aoc/ folders are layered over the game files (highest priority first).
+void fsAddModRoots(const std::vector<std::string>& contentHighToLow, const std::vector<std::string>& aocHighToLow) {
+    g_contentRoots.insert(g_contentRoots.begin(), contentHighToLow.begin(), contentHighToLow.end());
+    g_modAocRoots = aocHighToLow;
+    for (auto& r : contentHighToLow) log(Log::Info, "mod content: %s", r.c_str());
+    for (auto& r : aocHighToLow) log(Log::Info, "mod DLC content: %s", r.c_str());
+}
+
 bool fsHasDlc() { return !g_aocRoot.empty() && std::filesystem::exists(g_aocRoot); }
 
 } // namespace cafe
@@ -184,6 +195,11 @@ HLE_FUNC(coreinit, FSOpenDir) {
     std::vector<std::string> hosts;
     if (path.rfind("/vol/content", 0) == 0) {
         for (auto& r : g_contentRoots) { std::string h; if (resolveIn(r, path.substr(12), h, true)) hosts.push_back(h); }
+    } else if (path.rfind("/vol/aoc", 0) == 0 && !g_aocRoot.empty()) {
+        auto slash = path.find('/', 5);
+        std::string rel = slash == std::string::npos ? "" : path.substr(slash);
+        for (auto& r : g_modAocRoots) { std::string h; if (resolveIn(r, rel, h, true)) hosts.push_back(h); }
+        std::string h; if (resolveIn(g_aocRoot, rel, h, true)) hosts.push_back(h);
     } else { std::string h; if (resolve(path, h, false)) hosts.push_back(h); }
     for (auto& h : hosts) {
         std::error_code ec;

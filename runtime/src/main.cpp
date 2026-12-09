@@ -113,6 +113,7 @@ int main(int argc, char** argv) {
     installCrashHandler();
     fsSetTitleRoots({(fs::path(base) / "content").string(), (fs::path(update) / "content").string()},
                     dlc.empty() ? "" : (fs::path(dlc) / "content").string());
+    cafe::modsApplyAtStartup();   // mods/<name>/content and aoc over the game files
 
     LoadedExecutable exe;
     if (!loadExecutable(rpx, exe)) return 1;

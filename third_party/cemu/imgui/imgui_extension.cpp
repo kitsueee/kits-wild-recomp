@@ -1,6 +1,7 @@
 // Modified for botw-recomp: uses ImGui's built-in font instead of Cemu's embedded fonts
 // (no default font or Font Awesome resources are bundled).
 #include "imgui_extension.h"
+#include <filesystem>
 #include "WindowSystem.h"
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
 #include "resource/IconsFontAwesome5.h"
@@ -62,7 +63,30 @@ void ImGui_PrecacheFonts()
 
 		ImFontConfig cfg{};
 		cfg.SizePixels = (float)size;
-		ImFont* font = io.Fonts->AddFontDefault(&cfg);
+		// botw-recomp: prefer a smooth system font over ImGui's built-in bitmap font
+		ImFont* font = nullptr;
+		{
+			static const char* s_fontFiles[] = {
+				"C:\\Windows\\Fonts\\segoeui.ttf",
+				"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+				"/usr/share/fonts/TTF/DejaVuSans.ttf",
+				"/System/Library/Fonts/SFNS.ttf",
+			};
+			for (const char* path : s_fontFiles)
+			{
+				std::error_code ec;
+				if (!std::filesystem::exists(path, ec))
+					continue;
+				ImFontConfig ttf{};
+				ttf.OversampleH = 2;
+				ttf.OversampleV = 2;
+				font = io.Fonts->AddFontFromFileTTF(path, (float)size, &ttf);
+				if (font)
+					break;
+			}
+		}
+		if (!font)
+			font = io.Fonts->AddFontDefault(&cfg);
 
 		g_imgui_fonts[(int)size] = font;
 
