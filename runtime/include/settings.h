@@ -30,6 +30,7 @@ struct DisplaySettings {
 };
 
 struct GraphicsSettings {
+    int  resolution     = 0;     // internal resolution: 0 720p, 1 900p, 2 1080p, 3 1440p, 4 1800p, 5 2160p (4K). Restart to apply.
     bool fastPipelines  = true;  // VK_EXT_graphics_pipeline_library (takes effect after a restart)
     bool waitForShaders = false; // true: never skip a draw while its shader compiles (may stutter instead)
     bool shaderPopups   = false; // Cemu's "compiling shaders/pipelines" popups
@@ -55,6 +56,19 @@ struct UserSettings {
     OverlaySettings overlay;
     std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
 };
+
+// Internal resolution presets (index = GraphicsSettings::resolution)
+constexpr int kResolutionPresetCount = 6;
+inline float resolutionScale(int preset) {
+    static const float k[kResolutionPresetCount] = {1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f};
+    return (preset >= 0 && preset < kResolutionPresetCount) ? k[preset] : 1.0f;
+}
+inline const char* resolutionName(int preset) {
+    static const char* k[kResolutionPresetCount] = {"1280x720 (original)", "1600x900", "1920x1080", "2560x1440", "3200x1800", "3840x2160 (4K)"};
+    return (preset >= 0 && preset < kResolutionPresetCount) ? k[preset] : k[0];
+}
+// Resolution that this run started with (texture sizes are fixed at startup).
+float resolutionScaleAtStartup();
 
 // ---- mods (mods.cpp) ----
 struct ModInfo {

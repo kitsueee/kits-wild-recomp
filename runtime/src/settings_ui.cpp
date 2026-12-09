@@ -79,7 +79,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            da.downscaleFilter == db.downscaleFilter && da.stretch == db.stretch &&
            ca.brightness == cb.brightness && ca.contrast == cb.contrast && ca.saturation == cb.saturation &&
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
-           a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
+           a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
            a.graphics.shaderPopups == b.graphics.shaderPopups &&
            a.overlay.position == b.overlay.position && a.overlay.fps == b.overlay.fps &&
            a.overlay.drawcalls == b.overlay.drawcalls && a.overlay.vram == b.overlay.vram;
@@ -304,7 +304,7 @@ void pageDisplay(UserSettings& n) {
     rowEnd();
     sectionLabel("SCALING");
     const char* filters[] = {"Bilinear", "Bicubic", "Bicubic Hermite", "Nearest"};
-    rowBegin("Upscaling filter", "When the window is larger than the game's 1280x720 image. Bicubic is sharpest; Nearest keeps hard pixels.");
+    rowBegin("Upscaling filter", "When the window is larger than the game's image. Bicubic is sharpest; Nearest keeps hard pixels.");
     combo("##up", &n.display.upscaleFilter, filters, 4);
     rowEnd();
     rowBegin("Downscaling filter", "When the window is smaller than the game's image.");
@@ -355,7 +355,20 @@ void pageColor(UserSettings& n) {
 }
 
 void pageGraphics(UserSettings& n, const UserSettings& atStart) {
-    pageHeader("Graphics", "Shader and pipeline behaviour.");
+    pageHeader("Graphics", "Rendering resolution, shaders and pipelines.");
+    rowBegin("Internal resolution", "The resolution the game renders at. Higher is sharper but needs more GPU power; 4K wants a fast card. Restart to apply.");
+    {
+        const char* names[kResolutionPresetCount];
+        for (int i = 0; i < kResolutionPresetCount; i++) names[i] = resolutionName(i);
+        combo("##res", &n.graphics.resolution, names, kResolutionPresetCount);
+    }
+    rowEnd();
+    if (resolutionScale(n.graphics.resolution) != resolutionScaleAtStartup()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextUnformatted("Restart the game to change the resolution.");
+        ImGui::PopStyleColor();
+        ImGui::Dummy(ImVec2(0, 6 * g_scale));
+    }
     rowBegin("Fast-linked pipelines", "Builds pipelines from reusable parts so new effects appear with less stutter. Needs a recent GPU driver.");
     toggle("gpl", &n.graphics.fastPipelines);
     rowEnd();

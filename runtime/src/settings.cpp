@@ -70,6 +70,9 @@ std::string serialize(const UserSettings& s) {
          "green = " << fmtf(s.color.green) << "\n"
          "blue = " << fmtf(s.color.blue) << "\n\n";
     o << "[graphics]\n"
+         "; Internal resolution: 0 = 1280x720 (original), 1 = 1600x900, 2 = 1920x1080, 3 = 2560x1440, 4 = 3200x1800, 5 = 3840x2160 (4K).\n"
+         "; Takes effect after a restart.\n"
+         "resolution = " << s.graphics.resolution << "\n"
          "; Build pipelines from reusable parts (less shader stutter). Takes effect after a restart.\n"
          "fast_pipelines = " << b(s.graphics.fastPipelines) << "\n"
          "; true = never skip drawing something while its shader compiles (objects never pop in, but may stutter)\n"
@@ -165,6 +168,7 @@ void parse(const std::string& text, UserSettings& out) {
     s.color.red        = getf("color.red",        1.0f, 0.0f, 4.0f);
     s.color.green      = getf("color.green",      1.0f, 0.0f, 4.0f);
     s.color.blue       = getf("color.blue",       1.0f, 0.0f, 4.0f);
+    s.graphics.resolution     = geti("graphics.resolution", 0, 0, kResolutionPresetCount - 1);
     s.graphics.fastPipelines  = getb("graphics.fast_pipelines", true);
     s.graphics.waitForShaders = getb("graphics.wait_for_shaders", false);
     s.graphics.shaderPopups   = getb("graphics.shader_popups", false);
@@ -213,6 +217,11 @@ void loadLocked(bool logIt) {
 }
 
 } // namespace
+
+float resolutionScaleAtStartup() {
+    static const float s_scale = resolutionScale(settingsGet().graphics.resolution);
+    return s_scale;
+}
 
 void settingsInit() {
     std::lock_guard lock(s_mtx);
