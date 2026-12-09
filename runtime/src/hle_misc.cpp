@@ -1,6 +1,9 @@
 // Small system libraries: proc_ui, vpad, padscore, nn_save, nn_aoc, nn_act, nn_boss,
 // nn_nfp, sysapp, zlib125, h264 (no decoding yet). snd_core comes from Cemu (audio_glue.cpp).
 #include <thread>
+#include <cmath>
+#include <string>
+#include <vector>
 #include <chrono>
 #include <atomic>
 #include "runtime.h"
@@ -35,6 +38,7 @@ static void wrf32(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); wr32(a, 
 namespace {
 constexpr float kStickProbeX = 0.6171875f;   // exact in binary floating point and unlikely to occur by chance
 constexpr float kStickProbeY = -0.3046875f;
+std::atomic<float> g_probeRx{kStickProbeX};
 void stickProbeScan() {
     auto scanFor = [](float v, const char* what) {
         uint32_t bits; memcpy(&bits, &v, 4);
@@ -60,12 +64,55 @@ void stickProbeScan() {
     cafe::watchStart(pairs, 5);
 }
 void stickProbeStart() {}
+
+// Camera angle search: with the stick held right and then left, find floats whose rate of change flips sign.
+// Those are the camera's yaw (or its direction vector); their writers are then watched to find the camera code.
+void cameraAngleSearch() {
+    using namespace std::chrono_literals;
+    const uint32_t lo = 0x10000000, hi = 0x50000000, n = (hi - lo) / 4;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    g_probeRx = kStickProbeX;
+    std::this_thread::sleep_for(300ms);
+    std::vector<float> s0(n);
+    for (uint32_t i = 0; i < n; i++) s0[i] = f(lo + i * 4);
+    std::this_thread::sleep_for(500ms);
+    struct Cand { uint32_t addr; float d1; };
+    std::vector<Cand> cands;
+    for (uint32_t i = 0; i < n; i++) {
+        float v = f(lo + i * 4), d = v - s0[i];
+        if (d != 0.0f && std::isfinite(v) && std::isfinite(d) && std::fabs(v) < 1.0e4f && std::fabs(d) > 1.0e-4f && std::fabs(d) < 100.0f)
+            cands.push_back({lo + i * 4, d});
+    }
+    std::vector<float>().swap(s0);
+    log(Log::Info, "camera search: %zu values changed while turning right", cands.size());
+    g_probeRx = -kStickProbeX;
+    std::this_thread::sleep_for(400ms);
+    std::vector<float> s2(cands.size());
+    for (size_t i = 0; i < cands.size(); i++) s2[i] = f(cands[i].addr);
+    std::this_thread::sleep_for(500ms);
+    std::vector<uint32_t> hits;
+    for (size_t i = 0; i < cands.size(); i++) {
+        float d2 = f(cands[i].addr) - s2[i], d1 = cands[i].d1;
+        if (d1 * d2 < 0.0f && std::fabs(d2) > 0.6f * std::fabs(d1) && std::fabs(d2) < 1.6f * std::fabs(d1)) {
+            if (hits.size() < 40)
+                log(Log::Info, "camera search: %08X value %g, change right %+g, left %+g", cands[i].addr, f(cands[i].addr), d1, d2);
+            hits.push_back(cands[i].addr);
+        }
+    }
+    log(Log::Info, "camera search: %zu values reversed with the stick", hits.size());
+    g_probeRx = kStickProbeX;
+    if (hits.size() > 16) hits.resize(16);
+    cafe::watchStart(hits, 5);   // who writes them: the camera update
+}
 }
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
     if (!getenv("CAFE_STICK_PROBE")) return;
-    std::thread([] { stickProbeScan(); }).detach();
+    // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
+    static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
+    if (s_camera) std::thread([] { cameraAngleSearch(); }).detach();
+    else std::thread([] { stickProbeScan(); }).detach();
 }
 }
 HLE_FUNC(vpad, VPADRead) {
@@ -82,7 +129,7 @@ HLE_FUNC(vpad, VPADRead) {
     // CAFE_STICK_PROBE=1: hold the right stick at a marker value and, after 15 s, list every place in
     // memory that holds it when F7 is pressed (to find where the game keeps camera input)
     static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;
-    if (s_probe) { p.rx = kStickProbeX; p.ry = kStickProbeY; stickProbeStart(); }
+    if (s_probe) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
