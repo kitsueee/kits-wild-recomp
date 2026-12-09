@@ -369,7 +369,7 @@ void recordHit(uint32_t func, uint32_t watch, bool write) {
 }
 } // namespace
 
-namespace cafe {
+// (already inside namespace cafe here)
 void watchStart(const std::vector<uint32_t>& addrs, int seconds) {
     if (g_watchArmed) return;
     g_watchAddrs = addrs;
@@ -410,7 +410,6 @@ void watchStart(const std::vector<uint32_t>& addrs, int seconds) {
         g_hitCount = 0;
     }).detach();
 }
-}
 
 static LONG CALLBACK vectoredHandler(EXCEPTION_POINTERS* e) {
     const DWORD code = e->ExceptionRecord->ExceptionCode;
@@ -445,7 +444,7 @@ static LONG CALLBACK vectoredHandler(EXCEPTION_POINTERS* e) {
 }
 void installCrashHandler() { AddVectoredExceptionHandler(1, vectoredHandler); }
 #else
-namespace cafe { void watchStart(const std::vector<uint32_t>&, int) { log(Log::Info, "watch: memory watchpoints are only available on Windows"); } }
+void watchStart(const std::vector<uint32_t>&, int) { log(Log::Info, "watch: memory watchpoints are only available on Windows"); }
 // Print the faulting host function and a backtrace; recompiled functions are named sub_<guest address>.
 static void segv(int, siginfo_t* si, void* uc) {
     reportFault(si->si_addr);
