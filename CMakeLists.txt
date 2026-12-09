@@ -145,7 +145,7 @@ file(GLOB_RECURSE CEMU_RENDERER_SOURCES
 list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Mac\\.cpp$|Metal|OpenGL")
 if(WIN32)
   list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Linux\\.cpp$|Unix\\.cpp$|_unix\\.cpp$")
-  list(APPEND CEMU_RENDERER_SOURCES third_party/cemu/Common/windows/FileStream_win32.cpp)
+  list(APPEND CEMU_RENDERER_SOURCES third_party/cemu/Common/windows/FileStream_win32.cpp third_party/cemu/Common/windows/platform.cpp)
 else()
   list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Win\\.cpp$|_win32\\.cpp$")
   list(APPEND CEMU_RENDERER_SOURCES third_party/cemu/Common/unix/FileStream_unix.cpp third_party/cemu/Common/unix/platform.cpp)
