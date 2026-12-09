@@ -8,6 +8,7 @@
 #include "Cafe/HW/Latte/Renderer/OpenGL/OpenGLRenderer.h"
 #include "Cafe/HW/Latte/Renderer/OpenGL/LatteTextureGL.h"
 #include "Cafe/HW/Latte/Renderer/OpenGL/LatteTextureViewGL.h"
+#include <set>
 #endif
 
 struct TexScaleXY
@@ -184,6 +185,17 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
 						(uint32)word1.get_DATA_FORMAT(), viewFirstMip, viewFirstMip + viewNumMips - 1, viewFirstSlice, viewFirstSlice + viewNumSlices - 1,
 						texRegister.word2.getRawValue(), (unsigned long long)h);
 					fflush(s_texFile);
+					// save each texture's raw memory once (up to 4 MiB): watch_tex_unit<N>_<addr>.bin
+					static std::set<uint64> s_dumped;
+					uint64 key = (uint64(textureIndex) << 32) | physAddr;
+					if (s_dumped.insert(key).second)
+					{
+						uint32 dumpLen = std::min<uint32>(pitch * height * std::max<uint32>(depth, 1) * 16, 4 * 1024 * 1024);
+						char name[96];
+						snprintf(name, sizeof name, "watch_tex_unit%d_%08x.bin", textureIndex, physAddr);
+						if (FILE* f = fopen(name, "wb")) { fwrite(mem, 1, dumpLen, f); fclose(f); }
+						fprintf(s_texFile, "  (saved %u bytes to %s)\n", dumpLen, name);
+					}
 				}
 			}
 		}
