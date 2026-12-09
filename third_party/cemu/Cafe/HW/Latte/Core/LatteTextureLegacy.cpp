@@ -156,6 +156,38 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
 		uint32 viewFirstMip = word4.get_BASE_LEVEL();
 		uint32 viewNumMips = word5.get_LAST_LEVEL() + 1 - viewFirstMip;
 
+		// recomp debug: with CAFE_WATCH_VS=<base hash>, log this shader's textures once per frame to
+		// watch_tex.log (descriptor + hash of the first 256 KiB of memory, to see if the contents change)
+		{
+			static const char* s_watch = getenv("CAFE_WATCH_VS");
+			static uint64 s_watchHash = s_watch ? std::strtoull(s_watch, nullptr, 16) : 0;
+			static FILE* s_texFile = nullptr;
+			static uint32 s_texFrame = 0xFFFFFFFF;
+			static uint64 s_texShader = 0;
+			if (s_watchHash && shaderContext->baseHash == s_watchHash)
+			{
+				if (!s_texFile) s_texFile = fopen("watch_tex.log", "w");
+				if (s_texFile)
+				{
+					if (s_texFrame != LatteGPUState.frameCounter || s_texShader != shaderContext->auxHash)
+					{
+						s_texFrame = LatteGPUState.frameCounter;
+						s_texShader = shaderContext->auxHash;
+						fprintf(s_texFile, "frame %u\n", LatteGPUState.frameCounter);
+					}
+					uint32 hashLen = std::min<uint32>(pitch * height * std::max<uint32>(depth, 1) * 4, 256 * 1024);
+					uint64 h = 1469598103934665603ull;
+					const uint8* mem = (const uint8*)memory_getPointerFromPhysicalOffset(physAddr);
+					for (uint32 i = 0; i < hashLen; i++) { h ^= mem[i]; h *= 1099511628211ull; }
+					fprintf(s_texFile, "  unit %d addr %08x mip %08x dim %u %ux%ux%u pitch %u tile %u fmt %03x mips %u-%u slices %u-%u word2 %08x | hash %016llx\n",
+						textureIndex, physAddr, physMipAddr, (uint32)dim, width, height, depth, pitch, (uint32)tileMode,
+						(uint32)word1.get_DATA_FORMAT(), viewFirstMip, viewFirstMip + viewNumMips - 1, viewFirstSlice, viewFirstSlice + viewNumSlices - 1,
+						texRegister.word2.getRawValue(), (unsigned long long)h);
+					fflush(s_texFile);
+				}
+			}
+		}
+
 		cemu_assert_debug(viewNumMips != 0);
 
 		Latte::E_GX2SURFFMT format = LatteTexture_ReconstructGX2Format(word1, word4);
