@@ -197,7 +197,18 @@ The project went from nothing to the recompiled game booting and rendering into 
      - `10A64370` and `10A64F54`, likely the VPADStatus buffers the game passes to VPADRead;
      - `3E5BDB8C`, plus `41C085A0`, `41C08D48` and `41C09CEC` (3 copies 0x7A8 / 0xFA4 apart), likely the game's controller objects at different processing stages.
      X alone appears in about 16 more places (derived values, not the raw stick).
-   - **Next:** a read watchpoint on those addresses, done by marking the guest page no-access and logging the faulting guest function and call stack. That identifies the functions that read the stick, and the camera code among them.
+   - **Step 2 done (watchpoints, 5 s in game).** The right stick's path through the game, by guest function:
+     1. The VPADRead result buffer at `10A64370` is copied to `10A64F54` by `030D89F8`.
+     2. `031A8778` stores it into the raw controller object at `3E5BDB8C`.
+     3. `031A8020` reads it (726 reads) and writes three processed controller copies at `41C085A0`, `41C08D48` and `41C09CEC`.
+     4. `030BD28C` reads all of them; it is a generic stick getter.
+   - **Camera candidates** (consumers of the processed copies):
+     - `02D7F8E0`, plus `02DE41BC`/`02DE4160` (called from `02D7FA74`/`02D7FB24`), read `41C085A0` once per frame. Call chain: `037A5110` <- `037A65C0` <- `0378B71C`.
+     - `02E58D1C` reads `41C08D48` 318 times; called from `02C009C4` <- `037B89E8`.
+   - **Next:**
+     - read the generated code for these candidates (in the local `ppc` output) to see which one turns the stick into a yaw/pitch change;
+     - find the camera angle fields it writes (memory snapshots while spinning: floats changing at a steady rate);
+     - add raw mouse counts to those angles at that spot, at recompile time.
    - Settings: on/off, sensitivity as degrees per count or cm per 360 at your mouse DPI, separate aiming sensitivity, invert. The cursor is captured while playing.
 
 ### Next
