@@ -130,6 +130,26 @@ bool windowCreate(int width, int height, const char* title) {
         if (!entered) { g_mouseX = -1; g_mouseY = -1; }
     });
     setFullscreen(cafe::settingsGet().display.fullscreen);
+    // list controllers so run.log shows whether a controller was seen and has a button mapping
+    auto describe = [](int j, const char* what) {
+        const char* name = glfwGetJoystickName(j);
+        const char* gp = glfwJoystickIsGamepad(j) ? glfwGetGamepadName(j) : nullptr;
+        cafe::log(cafe::Log::Info, "controller %s: slot %d \"%s\" guid %s -> %s", what, j, name ? name : "?",
+                  glfwGetJoystickGUID(j) ? glfwGetJoystickGUID(j) : "?",
+                  gp ? gp : "NO GAMEPAD MAPPING (buttons can't be read by label)");
+    };
+    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++)
+        if (glfwJoystickPresent(j)) describe(j, "found");
+    glfwSetJoystickCallback([](int j, int event) {
+        if (event == GLFW_CONNECTED) {
+            const char* name = glfwGetJoystickName(j);
+            const char* gp = glfwJoystickIsGamepad(j) ? glfwGetGamepadName(j) : nullptr;
+            cafe::log(cafe::Log::Info, "controller connected: slot %d \"%s\" -> %s", j, name ? name : "?", gp ? gp : "NO GAMEPAD MAPPING");
+        } else {
+            cafe::log(cafe::Log::Info, "controller disconnected: slot %d", j);
+        }
+    });
+    (void)describe;
     return true;
 }
 
