@@ -381,11 +381,20 @@ static void GX2WaitForFlip() {
 }
 static void GX2DrawDone() { GX2::GX2Command_Flush(0, false); cafe::gpuWaitIdle(); }
 static void GX2Flush() { GX2::GX2Command_Flush(0, false); }
-static void GX2SetGPUFence(uint32be* ptr, uint32 mask, uint32 op, uint32 value) {
-    if (!ptr) return;
-    uint32 v = *ptr;
-    v = op == 1 ? (v & ~mask) | ((v + value) & mask) : (v & ~mask) | (value & mask);
-    *ptr = v;
+// GX2SetGPUFence (from Cemu's GX2_Event.cpp, MPL-2.0): makes the GPU wait until (*fence & mask) compares
+// true against value. The game uses it to hold the GPU back until the CPU has finished writing data
+// (e.g. grass and tree instances built on another core). Earlier this modified the fence on the CPU
+// instead, so the GPU drew from half-written data.
+static void GX2SetGPUFence(uint32be* fencePtr, uint32 mask, uint32 compareOp, uint32 compareValue) {
+    GX2::GX2ReserveCmdSpace(7);
+    static const uint8 compareOpTable[] = { 0x7, 0x1, 0x3, 0x2, 0x6, 0x4, 0x5, 0x0 };
+    gx2WriteGather_submitU32AsBE(pm4HeaderType3(IT_WAIT_REG_MEM, 6));
+    gx2WriteGather_submitU32AsBE((uint32)(compareOpTable[compareOp & 7]) | 0x10); // compare op + memory select
+    gx2WriteGather_submitU32AsBE(memory_virtualToPhysical(memory_getVirtualOffsetFromPointer(fencePtr)) | 2);
+    gx2WriteGather_submitU32AsBE(0);
+    gx2WriteGather_submitU32AsBE(compareValue);
+    gx2WriteGather_submitU32AsBE(mask);
+    gx2WriteGather_submitU32AsBE(0xA);
 }
 static void GX2SetEventCallback(uint32 type, MPTR func, MPTR user) {
     std::lock_guard<std::mutex> lk(s_eventMutex);
