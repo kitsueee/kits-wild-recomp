@@ -98,6 +98,7 @@ void threadMain(void* p) {
     ctx.coreId = ti->core;
     ctx.r[3] = ti->argc; ctx.r[4] = ti->argv;
     callGuest(ctx, ti->entry);
+    log(Log::Info, "thread %08x '%s' exited with %08x (lr %08x)", ti->addr, ti->name ? (const char*)gptr(ti->name) : "?", ctx.r[3], ctx.lr);
     std::lock_guard<std::mutex> lk(ti->m);
     ti->result = ctx.r[3];
     ti->finished = true;
@@ -255,7 +256,11 @@ HLE_FUNC(coreinit, OSLockMutex) { WAIT_SCOPE("mutex", ARG(0)); g_mutexes.get(ARG
 HLE_FUNC(coreinit, OSUnlockMutex) { g_mutexes.get(ARG(0)).unlock(); }
 HLE_FUNC(coreinit, OSFastMutex_Init) { g_mutexes.reset(ARG(0)); }
 HLE_FUNC(coreinit, OSFastMutex_Lock) { WAIT_SCOPE("fastmutex", ARG(0)); g_mutexes.get(ARG(0)).lock(); }
-HLE_FUNC(coreinit, OSFastMutex_TryLock) { RET(g_mutexes.get(ARG(0)).try_lock() ? 1 : 0); }
+HLE_FUNC(coreinit, OSFastMutex_TryLock) {
+    bool ok = g_mutexes.get(ARG(0)).try_lock();
+    if (!ok && getenv("CAFE_SHADER_DEBUG")) { static std::atomic<int> n{0}; if (n++ < 20) log(Log::Info, "TryLock %08x failed (lr %08x)", ARG(0), ctx.lr); }
+    RET(ok ? 1 : 0);
+}
 HLE_FUNC(coreinit, OSFastMutex_Unlock) { g_mutexes.get(ARG(0)).unlock(); }
 // GHS C library locks
 HLE_FUNC(coreinit, __ghs_mtx_init) { g_mutexes.reset(ARG(0)); }

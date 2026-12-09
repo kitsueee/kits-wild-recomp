@@ -238,6 +238,30 @@ void axStartTick() {
                 ctx.coreId = 0;
                 callGuest(ctx, cb);
             }
+            // final mix: each device callback gets AXFINALMIXCBPARAM { u32 data (-> per-channel s32 buffers),
+            // u16 numChannelInput, u16 numSamples, u16 numDevices, u16 numChannelOutput } with silent samples
+            for (uint32_t dev = 0; dev < 2; dev++) {
+                uint32_t cb = g_axFinalMixCallback[dev];
+                if (!cb) continue;
+                const uint32_t channels = dev == 0 ? 6 : 4, samples = 144;
+                static uint32_t param[2] = {}, ptrs[2] = {}, bufs[2] = {};
+                if (!param[dev]) {
+                    param[dev] = runtimeAlloc(0x10, 0x20);
+                    ptrs[dev] = runtimeAlloc(4 * channels * 2, 0x20);
+                    bufs[dev] = runtimeAlloc(4 * samples * channels * 2, 0x40);
+                }
+                memset(gptr(bufs[dev]), 0, 4 * samples * channels * 2);
+                for (uint32_t c = 0; c < channels * 2; c++) wr32(ptrs[dev] + 4 * c, bufs[dev] + c * samples * 4);
+                wr32(param[dev], ptrs[dev]);
+                wr16(param[dev] + 4, uint16_t(channels));
+                wr16(param[dev] + 6, uint16_t(samples));
+                wr16(param[dev] + 8, 1);
+                wr16(param[dev] + 10, uint16_t(channels));
+                initGuestCallContext(ctx, stackTop);
+                ctx.coreId = 0;
+                ctx.r[3] = param[dev];
+                callGuest(ctx, cb);
+            }
             g_axFrames++;
             if (clock::now() - next > std::chrono::milliseconds(100)) next = clock::now(); // don't try to catch up after a stall
         }

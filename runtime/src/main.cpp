@@ -20,6 +20,7 @@
 namespace cafe {
 void buildFunctionTable(uint32_t textStart, uint32_t textEnd);
 void resolveImports();
+void initGuestBacktraceFilter();
 void installCrashHandler();
 void dumpImportStats();
 void gx2RuntimeInit();
@@ -108,6 +109,7 @@ int main(int argc, char** argv) {
     if (!loadExecutable(rpx, exe)) return 1;
     buildFunctionTable(exe.textStart, exe.textEnd);
     resolveImports();
+    initGuestBacktraceFilter();
 
     uint32_t arenaStart = (exe.loadEnd + 0xFFFFF) & ~0xFFFFFu;
     heapInitDefault(arenaStart, MEM2_END);

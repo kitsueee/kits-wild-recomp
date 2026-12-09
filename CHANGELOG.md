@@ -30,16 +30,23 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Frame presentation follows Cemu: swap and scan-buffer copy commands, flip/vsync counters and events, GX2 event callbacks on their own thread.
 - The game opens a window (GLFW) and starts the GPU thread; `--headless` keeps the old no-window mode.
 - With the renderer on, the game runs for minutes without crashing at about 60 fps. Its shaders translate without errors, every draw reaches Vulkan, and each frame is copied to the window. The picture is still black, because the game hasn't drawn its title screen yet (see below).
-- Audio: the 3 ms AX frame tick now runs and calls the game's audio frame callbacks; aux and final-mix callbacks are recorded. Still silent.
+- Audio: the 3 ms AX frame tick now runs. Each tick calls the game's audio frame callbacks and its final-mix callbacks (with silent sample buffers); aux callbacks are recorded. Still silent.
 - Diagnostics:
   - `--screenshots N` saves N frames as BMP files.
   - `--sync-shaders` compiles shaders before drawing, without async.
   - The 5-second status line now counts draws and the reasons any were skipped.
   - At exit, `--seconds` prints every game thread and what it is waiting on.
   - `CAFE_SHADER_DEBUG=1` logs shader, render-target and scan-out details.
+  - `CAFE_BT=<function names>` prints the game's call stack at calls to those system functions.
+  - Each game thread's exit is logged.
 
 ### Known issue
-- The game stops loading after its startup and title packs, before the title screen. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. It isn't a deadlock, and the audio tick wasn't the cause.
+- The game stops loading after its startup and title packs, before the title screen. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. Ruled out so far:
+  - a deadlock;
+  - the missing audio tick and final-mix callbacks;
+  - missing DLC files (that was only in the test copy);
+  - wrong file or save error codes, async file calls;
+  - the clock rate, alarms, lock failures and heap exhaustion.
 
 ### Next
 - Find what the main loop waits for (likely candidates: the save-data check with an empty save folder, an OS or system call returning a value the game doesn't expect, or the error-dialog path) and get the title screen drawing.

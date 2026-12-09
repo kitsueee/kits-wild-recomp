@@ -223,16 +223,56 @@ void dumpImportStats() {
 }
 } // namespace cafe
 
+// CAFE_BT=name1,name2[,...] prints the guest call stack for the first CAFE_BT_COUNT (default 3) calls of each import.
+static std::vector<uint8_t>* g_btImports = nullptr;
+static uint32_t g_btLimit = 3;
+static void guestBacktrace(PPCContext& ctx, const char* what) {
+    std::string line;
+    char buf[16];
+    snprintf(buf, sizeof buf, "%08X", ctx.lr); line += buf;
+    uint32_t sp = ctx.r[1];
+    for (int i = 0; i < 24 && sp && sp < 0xF0000000u; i++) {
+        uint32_t back = rd32(sp);
+        if (!back || back <= sp) break;
+        uint32_t lr = rd32(back + 4);
+        if (!lr) break;
+        snprintf(buf, sizeof buf, " <- %08X", lr); line += buf;
+        sp = back;
+    }
+    log(Log::Info, "[bt] %s: %s", what, line.c_str());
+}
+static void initGuestBacktraceFilterImpl() {
+    const char* env = getenv("CAFE_BT");
+    if (!env) return;
+    if (const char* n = getenv("CAFE_BT_COUNT")) g_btLimit = uint32_t(atoi(n));
+    g_btImports = new std::vector<uint8_t>(g_importNames.size(), 0);
+    std::string list = env;
+    for (size_t i = 0; i < g_importNames.size(); i++) {
+        const std::string& n = g_importNames[i];
+        size_t dot = n.find('.');
+        std::string shortName = dot == std::string::npos ? n : n.substr(dot + 1);
+        size_t pos = 0;
+        while (pos <= list.size()) {
+            size_t c = list.find(',', pos); if (c == std::string::npos) c = list.size();
+            std::string item = list.substr(pos, c - pos);
+            if (!item.empty() && (item == n || item == shortName)) (*g_btImports)[i] = 1;
+            pos = c + 1;
+        }
+    }
+}
+
 void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t idx) {
     (*g_importCalls)[idx]++;
     t_lastHle = g_importNames[idx].c_str();
     if (g_traceHle) log(Log::Hle, "%s(%08X, %08X, %08X, %08X) lr=%08X", t_lastHle, ctx.r[3], ctx.r[4], ctx.r[5], ctx.r[6], ctx.lr);
+    if (g_btImports && (*g_btImports)[idx] && (*g_importCalls)[idx] <= g_btLimit) guestBacktrace(ctx, t_lastHle);
     if (HleFunc f = g_importTable[idx]) { f(ctx, base); return; }
     if ((*g_importCalls)[idx] == 1) log(Log::Warn, "unimplemented: %s (lr=%08X) -> returning 0", t_lastHle, ctx.lr);
     ctx.r[3] = 0;
 }
 
 namespace cafe {
+void initGuestBacktraceFilter() { initGuestBacktraceFilterImpl(); }
 void callGuest(PPCContext& ctx, uint32_t func) {
     PPCFunc* f = ppcLookupFunc(func);
     if (!f) ppcUnresolvedCall(ctx, func, 0);
