@@ -304,7 +304,9 @@ void LatteOverlay_RenderNotifications(ImVec2& position, ImVec2& pivot, sint32 di
 		}
 	}
 
-	if (config.notification.shader_compiling)
+	// the "Compiling shaders/pipelines" popups are hidden; CAFE_SHADER_OVERLAY=1 shows them for debugging
+	static const bool s_showShaderOverlay = []{ const char* e = getenv("CAFE_SHADER_OVERLAY"); return e && e[0] == '1'; }();
+	if (config.notification.shader_compiling && s_showShaderOverlay)
 	{
 		static int32_t s_shader_count = 0;
 		static int32_t s_shader_count_async = 0;
