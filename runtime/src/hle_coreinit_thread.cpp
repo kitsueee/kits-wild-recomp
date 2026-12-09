@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <ctime>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -62,6 +63,10 @@ struct ThreadInfo {
     bool started = false, finished = false;
     uint32_t result = 0;
     uint32_t tlsBlock = 0;
+    // what the thread is blocked on (for the thread dump)
+    std::atomic<const char*> waitKind{nullptr};
+    std::atomic<uint32_t> waitObj{0}, waitLr{0};
+    std::atomic<uint64_t> hleCalls{0};
     std::mutex m;
     std::condition_variable cv;
 };
@@ -69,6 +74,14 @@ std::mutex g_threadsMutex;
 std::unordered_map<uint32_t, std::shared_ptr<ThreadInfo>> g_threads;
 thread_local ThreadInfo* t_self = nullptr;
 uint32_t g_sda = 0, g_sda2 = 0;
+
+struct WaitScope {
+    WaitScope(const char* kind, uint32_t obj, uint32_t lr) {
+        if (t_self) { t_self->waitObj = obj; t_self->waitLr = lr; t_self->waitKind = kind; }
+    }
+    ~WaitScope() { if (t_self) t_self->waitKind = nullptr; }
+};
+#define WAIT_SCOPE(kind, obj) WaitScope _ws(kind, obj, ctx.lr)
 
 std::shared_ptr<ThreadInfo> threadOf(uint32_t a) {
     std::lock_guard<std::mutex> lk(g_threadsMutex);
@@ -85,6 +98,7 @@ void threadMain(void* p) {
     ctx.coreId = ti->core;
     ctx.r[3] = ti->argc; ctx.r[4] = ti->argv;
     callGuest(ctx, ti->entry);
+    log(Log::Info, "thread %08x '%s' exited with %08x (lr %08x)", ti->addr, ti->name ? (const char*)gptr(ti->name) : "?", ctx.r[3], ctx.lr);
     std::lock_guard<std::mutex> lk(ti->m);
     ti->result = ctx.r[3];
     ti->finished = true;
@@ -98,10 +112,50 @@ uint32_t coreFromAffinity(uint32_t aff) {
 } // namespace
 
 void threadsInit(uint32_t sda, uint32_t sda2) { g_sda = sda; g_sda2 = sda2; }
+void initGuestCallContext(PPCContext& ctx, uint32_t stackTop) { initContext(ctx, stackTop, g_sda, g_sda2); }
 uint32_t currentThreadAddr() { return t_self ? t_self->addr : 0; }
 uint32_t currentCoreId() { return t_self ? t_self->core : 1; }
 
-int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize) {
+static std::shared_ptr<ThreadInfo> g_mainThread;
+bool mainThreadFinished() { if (!g_mainThread) return false; std::lock_guard<std::mutex> lk(g_mainThread->m); return g_mainThread->finished; }
+int mainThreadResult() { return g_mainThread ? int(g_mainThread->result) : 0; }
+
+// A host thread that runs guest callbacks (alarm-style service threads such as the AX tick).
+// It gets its own OSThread block, so OSGetCurrentThread etc. behave inside the callbacks.
+void startGuestServiceThread(uint32_t core, std::function<void(PPCContext&, uint32_t)> body) {
+    struct Arg { uint32_t core; std::function<void(PPCContext&, uint32_t)> body; };
+    startHostThread([](void* p) {
+        std::unique_ptr<Arg> a((Arg*)p);
+        auto ti = std::make_shared<ThreadInfo>();
+        ti->addr = runtimeAlloc(0x6A0); ti->core = a->core; ti->affinity = 1u << a->core;
+        ti->started = true; ti->suspendCount = 0; ti->priority = 1;
+        { std::lock_guard<std::mutex> lk(g_threadsMutex); g_threads[ti->addr] = ti; }
+        t_self = ti.get();
+        uint32_t stackTop = defaultHeapAlloc(0x20000, 0x20) + 0x20000;
+        PPCContext ctx;
+        initContext(ctx, stackTop, g_sda, g_sda2);
+        ctx.coreId = a->core;
+        a->body(ctx, stackTop);
+    }, new Arg{core, std::move(body)}, 64ull << 20);
+}
+
+void dumpGuestThreads() {
+    std::vector<std::shared_ptr<ThreadInfo>> all;
+    { std::lock_guard<std::mutex> lk(g_threadsMutex); for (auto& kv : g_threads) all.push_back(kv.second); }
+    std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a->addr < b->addr; });
+    log(Log::Info, "guest threads (%zu):", all.size());
+    for (auto& t : all) {
+        const char* name = t->name ? (const char*)gptr(t->name) : "?";
+        const char* kind = t->waitKind.load();
+        const char* state = t->finished ? "finished" : !t->started ? "not started" : kind ? "blocked" : "running";
+        if (kind)
+            log(Log::Info, "  %08x %-36.36s core %u prio %2d  %s on %s %08x (called from %08x)", t->addr, name, t->core, t->priority, state, kind, t->waitObj.load(), t->waitLr.load());
+        else
+            log(Log::Info, "  %08x %-36.36s core %u prio %2d  %s", t->addr, name, t->core, t->priority, state);
+    }
+}
+
+int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize, bool wait) {
     auto ti = std::make_shared<ThreadInfo>();
     ti->addr = runtimeAlloc(0x6A0);
     ti->entry = entry; ti->argc = argc; ti->argv = argv;
@@ -109,7 +163,9 @@ int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSi
     ti->stackTop = defaultHeapAlloc(stackSize, 0x20) + stackSize;
     ti->core = 1; ti->affinity = 2; ti->started = true; ti->suspendCount = 0;
     { std::lock_guard<std::mutex> lk(g_threadsMutex); g_threads[ti->addr] = ti; }
+    g_mainThread = ti;
     startHostThread(threadMain, new std::shared_ptr<ThreadInfo>(ti), HOST_STACK);
+    if (!wait) return 0;
     std::unique_lock<std::mutex> lk(ti->m);
     ti->cv.wait(lk, [&] { return ti->finished; });
     return int(ti->result);
@@ -148,6 +204,7 @@ HLE_FUNC(coreinit, OSResumeThread) {
 HLE_FUNC(coreinit, OSJoinThread) {
     auto ti = threadOf(ARG(0));
     if (!ti) RET(0);
+    WAIT_SCOPE("join", ARG(0));
     std::unique_lock<std::mutex> lk(ti->m);
     ti->cv.wait(lk, [&] { return ti->finished; });
     if (ARG(1)) wr32(ARG(1), ti->result);
@@ -166,7 +223,7 @@ HLE_FUNC(coreinit, OSSetThreadName) { if (auto ti = threadOf(ARG(0))) ti->name =
 HLE_FUNC(coreinit, OSGetThreadSpecific) { uint32_t i = ARG(0); RET(t_self && i < 16 ? t_self->specific[i] : 0); }
 HLE_FUNC(coreinit, OSSetThreadSpecific) { uint32_t i = ARG(0); if (t_self && i < 16) t_self->specific[i] = ARG(1); }
 HLE_FUNC(coreinit, OSYieldThread) { std::this_thread::yield(); }
-HLE_FUNC(coreinit, OSSleepTicks) { std::this_thread::sleep_for(std::chrono::nanoseconds(ticksToNs(arg64(ctx, 3)))); }
+HLE_FUNC(coreinit, OSSleepTicks) { WAIT_SCOPE("sleep", 0); std::this_thread::sleep_for(std::chrono::nanoseconds(ticksToNs(arg64(ctx, 3)))); }
 HLE_FUNC(coreinit, OSGetStackPointer) { RET(ctx.r[1]); }
 HLE_FUNC(coreinit, OSInitThreadQueue) { memset(gptr(ARG(0)), 0, 16); }
 HLE_FUNC(coreinit, OSBlockThreadsOnExit) {}
@@ -195,16 +252,20 @@ ObjMap<std::recursive_mutex> g_mutexes;
 std::recursive_mutex g_ghsLock;
 }
 HLE_FUNC(coreinit, OSInitMutex) { g_mutexes.reset(ARG(0)); }
-HLE_FUNC(coreinit, OSLockMutex) { g_mutexes.get(ARG(0)).lock(); }
+HLE_FUNC(coreinit, OSLockMutex) { WAIT_SCOPE("mutex", ARG(0)); g_mutexes.get(ARG(0)).lock(); }
 HLE_FUNC(coreinit, OSUnlockMutex) { g_mutexes.get(ARG(0)).unlock(); }
 HLE_FUNC(coreinit, OSFastMutex_Init) { g_mutexes.reset(ARG(0)); }
-HLE_FUNC(coreinit, OSFastMutex_Lock) { g_mutexes.get(ARG(0)).lock(); }
-HLE_FUNC(coreinit, OSFastMutex_TryLock) { RET(g_mutexes.get(ARG(0)).try_lock() ? 1 : 0); }
+HLE_FUNC(coreinit, OSFastMutex_Lock) { WAIT_SCOPE("fastmutex", ARG(0)); g_mutexes.get(ARG(0)).lock(); }
+HLE_FUNC(coreinit, OSFastMutex_TryLock) {
+    bool ok = g_mutexes.get(ARG(0)).try_lock();
+    if (!ok && getenv("CAFE_SHADER_DEBUG")) { static std::atomic<int> n{0}; if (n++ < 20) log(Log::Info, "TryLock %08x failed (lr %08x)", ARG(0), ctx.lr); }
+    RET(ok ? 1 : 0);
+}
 HLE_FUNC(coreinit, OSFastMutex_Unlock) { g_mutexes.get(ARG(0)).unlock(); }
 // GHS C library locks
 HLE_FUNC(coreinit, __ghs_mtx_init) { g_mutexes.reset(ARG(0)); }
 HLE_FUNC(coreinit, __ghs_mtx_dst) {}
-HLE_FUNC(coreinit, __ghs_mtx_lock) { g_mutexes.get(ARG(0)).lock(); }
+HLE_FUNC(coreinit, __ghs_mtx_lock) { WAIT_SCOPE("ghs_mtx", ARG(0)); g_mutexes.get(ARG(0)).lock(); }
 HLE_FUNC(coreinit, __ghs_mtx_unlock) { g_mutexes.get(ARG(0)).unlock(); }
 HLE_FUNC(coreinit, __ghsLock) { g_ghsLock.lock(); }
 HLE_FUNC(coreinit, __ghsUnlock) { g_ghsLock.unlock(); }
@@ -227,6 +288,7 @@ HLE_FUNC(coreinit, OSSignalEvent) {
 }
 HLE_FUNC(coreinit, OSResetEvent) { auto& e = g_events.get(ARG(0)); std::lock_guard<std::mutex> lk(e.m); e.signaled = false; }
 HLE_FUNC(coreinit, OSWaitEvent) {
+    WAIT_SCOPE("event", ARG(0));
     auto& e = g_events.get(ARG(0));
     std::unique_lock<std::mutex> lk(e.m);
     e.cv.wait(lk, [&] { return e.signaled; });
@@ -248,6 +310,7 @@ ObjMap<Sema> g_semas;
 }
 HLE_FUNC(coreinit, OSInitSemaphore) { g_semas.reset(ARG(0)); g_semas.get(ARG(0)).count = int32_t(ARG(1)); }
 HLE_FUNC(coreinit, OSWaitSemaphore) {
+    WAIT_SCOPE("semaphore", ARG(0));
     auto& s = g_semas.get(ARG(0));
     std::unique_lock<std::mutex> lk(s.m);
     s.cv.wait(lk, [&] { return s.count > 0; });
@@ -276,6 +339,7 @@ HLE_FUNC(coreinit, OSSendMessage) {
     std::unique_lock<std::mutex> lk(q.m);
     if (q.q.size() >= q.capacity) {
         if (!(flags & 1)) RET(0);
+        WAIT_SCOPE("queue send", ARG(0));
         q.cv.wait(lk, [&] { return q.q.size() < q.capacity; });
     }
     if (flags & 2) q.q.push_front(msg); else q.q.push_back(msg);
@@ -288,6 +352,7 @@ HLE_FUNC(coreinit, OSReceiveMessage) {
     std::unique_lock<std::mutex> lk(q.m);
     if (q.q.empty()) {
         if (!(flags & 1)) RET(0);
+        WAIT_SCOPE("queue recv", ARG(0));
         q.cv.wait(lk, [&] { return !q.q.empty(); });
     }
     Msg msg = q.q.front(); q.q.pop_front();
@@ -307,6 +372,7 @@ HLE_FUNC(coreinit, OSPeekMessage) {
 HLE_FUNC(coreinit, OSInitRendezvous) { for (int i = 0; i < 3; i++) wr32(ARG(0) + 4 * i, 0); }
 HLE_FUNC(coreinit, OSWaitRendezvous) {
     uint32_t r = ARG(0), mask = ARG(1);
+    WAIT_SCOPE("rendezvous", r);
     wr32(r + 4 * currentCoreId(), 1);
     std::atomic_thread_fence(std::memory_order_seq_cst);
     for (;;) {

@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 36 of 65 checklist items done (55%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 45 of 70 checklist items done (64%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -58,7 +58,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [ ] Thread priority and core scheduling accuracy
 - [ ] Audio output (`snd_core`/AX voice mixing): currently silent
 - [ ] Movie playback (`h264`)
-- [ ] GamePad input mapped to keyboard / controller
+- [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
 - [ ] Touch screen and gyro (optional)
 - [ ] Wii Remote / Pro Controller (optional)
 - [ ] amiibo (optional)
@@ -70,26 +70,31 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Command buffers and display lists in guest memory
 - [x] Scan buffers, swap, vsync pacing, fences, queries
 - [ ] Port Cemu's Latte GPU core: command processor, texture cache, draw handling (in progress)
-- [ ] Shader decompiler (Latte shaders to GLSL / SPIR-V)
-- [ ] Vulkan backend
-- [ ] Window and presentation
+- [x] Shader decompiler (Latte shaders to GLSL / SPIR-V, from Cemu)
+- [x] Vulkan backend (from Cemu)
+- [x] Window and presentation
 - [ ] Shader and pipeline cache
-- [ ] First image on screen (Nintendo logo / loading screen)
-- [ ] Title screen renders correctly
+- [ ] Fewer shader stutters without pre-built Vulkan pipelines (VK_EXT_shader_object, or translating all shaders ahead of time)
+- [x] First image on screen
+- [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct
 
 ### Step 5: Breath of the Wild specifics
 - [ ] Import existing Cemu saves
+- [ ] Boot with no existing save (a fresh save currently stops before the title screen)
+- [x] Correct game speed: frames capped at 30 fps like the console (`--fps`)
 - [ ] Timing and physics fixes
-- [ ] 60 fps option
+- [ ] High frame rates (60 up to 360 fps) at correct game speed: the game's logic is tied to its frame rate, so this needs timing patches like Cemu's FPS++
+- [ ] Grass and trees render correctly (currently stretch and jitter; see CHANGELOG)
+- [ ] Differential tester: recompiled code vs Cemu's PowerPC interpreter
 - [ ] Crash fixes found during play
 - [ ] Performance tuning
 - [ ] Resolution scaling and display options
 
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
-- [ ] Milestone 2: Nintendo logo visible in a window
-- [ ] Milestone 3: title screen with working input
+- [x] Milestone 2: first image visible in a window (BotW has no Nintendo logo; it goes straight to the title screen)
+- [x] Milestone 3: title screen with working input
 - [ ] Milestone 4: in-game and playable
 - [ ] Milestone 5: playable start to finish
 
@@ -103,6 +108,24 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 | `third_party/cemu/` | Code taken from Cemu (MPL-2.0), unmodified unless marked |
 | `tools/` | `rpxinfo`, instruction statistics, boundary checker |
 | `tests/` | Tests using synthetic executables (no game data) |
+
+## Controls
+
+The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and others) maps by button label: A is A, B is B, and so on. LB/RB are L/R, the triggers are ZL/ZR, View/Select is −, Menu/Start is +.
+
+| GamePad | Keyboard |
+|---|---|
+| Left stick | W A S D |
+| Right stick | I J K L |
+| D-pad | Arrow keys |
+| A / B | Enter / Backspace |
+| X / Y | X / Y |
+| L / R | Q / E |
+| ZL / ZR | 1 / 3 |
+| + / − | P / M |
+| Stick clicks (L / R) | F / H |
+
+Input is ignored while the game window isn't focused.
 
 ## Building (Windows)
 

@@ -1,5 +1,6 @@
 // Native runtime for recompiled Cafe OS (Wii U) executables.
 #pragma once
+#include <functional>
 #include "ppc_context.h"
 #include <cstdarg>
 #include <cstdint>
@@ -75,6 +76,7 @@ void log(Log kind, const char* fmt, ...);
 std::string formatGuest(PPCContext& ctx, uint32_t fmtAddr, int firstGpr, int firstFpr);
 std::string formatGuestVa(uint32_t fmtAddr, uint32_t vaList);
 extern bool g_traceHle;
+extern bool g_rendererEnabled;   // false with --headless: GPU commands are discarded
 
 // ---- loading ----
 struct LoadedExecutable {
@@ -85,9 +87,28 @@ bool loadExecutable(const std::string& rpxPath, LoadedExecutable& out);
 
 // ---- threads (hle_coreinit_thread.cpp) ----
 void initContext(PPCContext& ctx, uint32_t stackTop, uint32_t sda, uint32_t sda2);
+// A fresh context with the game's small-data registers, for host-initiated guest calls
+void initGuestCallContext(PPCContext& ctx, uint32_t stackTop);
 void threadsInit(uint32_t sda, uint32_t sda2);
 // Run the game's entry point on a new main thread (core 1) and wait for it.
-int  runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize);
+int  runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize, bool wait = true);
+bool mainThreadFinished();
+void dumpGuestThreads();
+void startGuestServiceThread(uint32_t core, std::function<void(PPCContext&, uint32_t)> body);
+int  mainThreadResult();
+// The game flushed CPU writes to [addr, addr+size): lets the renderer's buffer cache reload the range
+// (Cemu's LatteBufferCache_notifyDCFlush; a no-op without the renderer). hle_gx2.cpp
+void gpuNotifyCpuWrite(uint32_t addr, uint32_t size);
+
+// window (window.cpp)
+bool windowCreate(int width, int height, const char* title);
+bool windowPump();
+// GamePad input sampled by windowPump (keyboard + first connected controller); VPAD button bits
+struct PadState { uint32_t buttons = 0; float lx = 0, ly = 0, rx = 0, ry = 0; };
+PadState inputGetPad();
+// F9: capture the next frame's draws to capture/capture_NNN.txt (gpu_capture.cpp)
+void gpuCaptureRequest();
+void windowDestroy();
 uint32_t currentThreadAddr();
 uint32_t currentCoreId();
 uint64_t nsToTicks(uint64_t ns);

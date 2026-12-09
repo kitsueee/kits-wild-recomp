@@ -24,8 +24,87 @@ The project went from nothing to the recompiled game booting and rendering into 
 - On Windows and Linux, the game boots, creates its threads, loads its startup and title data, mounts the DLC, checks for saves and runs its frame loop at about 55–57 frames per second. Nothing is drawn yet.
 
 ### In progress (branch `renderer-wip`)
-- Porting Cemu's renderer (GPU core, shader decompiler, Vulkan backend): 75 of 81 files compile so far.
+- Cemu's renderer (GPU core, shader decompiler, Vulkan backend) compiles and links into the runtime. Pieces we don't use (settings UI, graphic packs, accounts, keyboard/error overlays, boot sound) are replaced by small stand-ins.
+- Dependencies are fetched at build time in the versions Cemu uses (fmt, ImGui, Vulkan headers, glm, glslang, zstd, Boost, GLFW). OpenSSL is replaced by small built-in SHA-1/SHA-256.
+- The GPU command ring (TCL) runs on host threads; GX2 command buffers are submitted to the GPU core from a pool, and each buffer is reused only after the GPU finished it.
+- Frame presentation follows Cemu: swap and scan-buffer copy commands, flip/vsync counters and events, GX2 event callbacks on their own thread.
+- The game opens a window (GLFW) and starts the GPU thread; `--headless` keeps the old no-window mode.
+- With the renderer on, the game runs for minutes without crashing at about 60 fps. Its shaders translate without errors, every draw reaches Vulkan, and each frame is copied to the window. The picture is still black, because the game hasn't drawn its title screen yet (see below).
+- Audio: the 3 ms AX frame tick now runs. Each tick calls the game's audio frame callbacks and its final-mix callbacks (with silent sample buffers); aux callbacks are recorded. Still silent.
+- Diagnostics:
+  - `--screenshots N` saves N frames as BMP files.
+  - `--sync-shaders` compiles shaders before drawing, without async.
+  - The 5-second status line now counts draws and the reasons any were skipped.
+  - At exit, `--seconds` prints every game thread and what it is waiting on.
+  - `CAFE_SHADER_DEBUG=1` logs shader, render-target and scan-out details.
+  - `CAFE_BT=<function names>` prints the game's call stack at calls to those system functions.
+  - Each game thread's exit is logged.
+
+### Milestone: title screen
+- **The title screen renders correctly** in a window (tested on the software Vulkan driver in the cloud): background, logo, menu, version and DLC text.
+- Cause of the black screen: GX2's default-state and context-state functions were stubs, so the GPU never got its default register state. Without it the viewport transform stayed off, and every vertex ended up in a corner of the screen. Cemu's `GX2_ContextState.cpp` is now ported.
+- How it was found:
+  - forced every pixel shader to white: still nothing;
+  - forced every vertex full-screen: a full image, so drawing and readback work;
+  - read the decompiled vertex shaders: they treated positions as window coordinates.
+- Debug switches added:
+  - `CAFE_SCAN_RT=n` shows render target n instead of the game's output;
+  - `CAFE_PS_WHITE` and `CAFE_VS_FULLSCREEN` override shader outputs;
+  - `CAFE_FORCE_UNIFORMS` re-uploads uniforms on every draw;
+  - `CAFE_DUMP_SHADERS` writes decompiled shaders to `userdata/dump/shaders`.
+
+### Windows
+- The renderer branch builds and runs on Windows. On the RTX 3070 Ti it held a steady 60 fps at the title screen; the menu ran at double speed.
+- Build fixes:
+  - fetched zstd, Boost.Random and glslang now build;
+  - clang-cl AVX2 code compiles;
+  - Cemu's Windows lock class is included.
+
+### Game speed
+- BotW is tuned for 30 fps: its menu and game logic advance a fixed step per frame. Showing a frame every vsync (60 per second) ran everything at double speed.
+- Frames are now capped at 30 fps by default, as on the console. `--fps 60` gives the old behaviour, which runs too fast.
+- Running at higher frame rates and correct speed needs timing patches, as Cemu's FPS++ does. That's now on the checklist.
+- `GX2GetSwapStatus` now reports the last swap-request time for both timestamps, as in Cemu.
+
+### Input
+- The game reads a Wii U GamePad driven by the keyboard and the first connected controller. Buttons and sticks work; touch and motion are not mapped yet. Controls are in the README.
+- Tested in the cloud: pressing Down at the title screen moves the menu cursor.
+- `CAFE_INPUT_DEBUG=1` logs input changes; `CAFE_INPUT_ALWAYS=1` keeps input active when the window isn't focused.
+
+### Gameplay
+- The game loads into gameplay on Windows and runs at 30 fps (about 4,000 draws per frame) without crashing.
+- Animated and CPU-updated objects were missing or wrong: Link, the chests, the Shrine of Resurrection doors, text, and grass. Cause: `GX2Invalidate` was a stub and the cache-flush functions (`DCFlushRange`, `memcpy`, …) did nothing, so the renderer never learned that the game had rewritten vertex and uniform data. Ported Cemu's `GX2Invalidate`; the flush functions now notify the buffer cache, as in Cemu.
+
+- Grass and trees animated far too fast. The GPU timing functions now behave as in Cemu (no valid bottom-of-frame timestamp, GPU time converts to 0), so the game doesn't adapt to measured GPU load.
+- Grass and trees still jittered. Real cause: `GX2SetGPUFence` wrote the fence value on the CPU instead of making the GPU wait for it. The game uses these fences to hold the GPU back until the CPU has finished building vegetation data. Ported Cemu's version (a `WAIT_REG_MEM` packet).
+- Grass and trees still went haywire, worse over time. Cemu has a BotW-only shortcut that counts a frame as shown on every vsync, even if the GPU thread hasn't reached that frame yet. With native-speed CPU code the game then reused per-frame buffers the GPU was still drawing from. BotW now uses Cemu's general path: a flip counts only once the GPU has processed the frame's swap. `CAFE_BOTW_FLIP_HACK=1` restores the shortcut.
+- **F9 frame capture** (debugging): writes every draw of the next frame to `capture/capture_NNN.txt`. For each draw it records the shader IDs, vertex buffers and vertex-shader uniforms, with the first values and counts of NaN, infinite and huge values. Captures come from game memory and stay on the user's machine.
+- Save thumbnails (`caption.jpg`) don't show yet. The game decodes them itself and only reads them when a save list is shown; still to investigate.
+
+### Parked: grass and trees
+- Vegetation still glitches in gameplay: blades and branches stretch towards the sky and move erratically.
+- What's known:
+  - The vegetation is generated by a GPU stream-out pass, which my build translates and runs exactly as Cemu does.
+  - Ruled out: invalidation and cache flushes, fences, frame pacing, GPU timing, stream-out, and the CPU float, paired-single and atomic translations.
+- Most likely cause: a miscompiled instruction in the CPU code that fills the pass's inputs.
+- Plan: a differential tester that runs game functions through both the recompiled code and Cemu's PowerPC interpreter, and reports the first difference.
+
+### Noted for later (requested)
+- Frame rates up to 360 fps at correct speed.
+- Shaders without pre-built Vulkan pipelines, to avoid compile stutter.
+
+### Known issue
+- **With no save data, the game stops before the title screen.** With a save present it continues normally; Cemu's file log shows the same file order up to that point. On a fresh console the game should create a new save, so something on that path is missing.
+- Earlier notes on this stall: the game stops loading after its startup and title packs. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. Ruled out so far:
+  - a deadlock;
+  - the missing audio tick and final-mix callbacks;
+  - missing DLC files (that was only in the test copy);
+  - wrong file or save error codes, async file calls;
+  - the clock rate, alarms, lock failures and heap exhaustion.
 
 ### Next
-- Finish compiling the renderer, link it, and connect the game's command buffers to it.
-- Open a window and get the first image on screen.
+- Build and run the renderer branch on Windows with the RTX 3070 Ti.
+- Controller input, so the menu can be used (milestone 3).
+- Fix booting with no save data.
+- Find what the main loop waits for (likely candidates: the save-data check with an empty save folder, an OS or system call returning a value the game doesn't expect, or the error-dialog path) and get the title screen drawing.
+- Build and test the renderer branch on Windows with the RTX 3070 Ti.

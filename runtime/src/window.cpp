@@ -1,0 +1,185 @@
+// Main window (GLFW) behind Cemu's WindowSystem interface, which the Vulkan renderer uses
+// for its surface, sizes and a few key states.
+#include "Common/precompiled.h"
+#include "runtime.h"
+#include "WindowSystem.h"
+
+#include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+// Native handle getters from glfw3native.h, declared directly: that header pulls in X11 /
+// Windows headers whose macros clash with Cemu's platform header.
+extern "C" {
+#if defined(_WIN32)
+void* glfwGetWin32Window(GLFWwindow* window);
+#else
+void* glfwGetX11Display(void);
+unsigned long glfwGetX11Window(GLFWwindow* window);
+#endif
+}
+
+namespace {
+WindowSystem::WindowInfo g_info;
+GLFWwindow* g_window = nullptr;
+
+void updateSizes() {
+    int w, h, fw, fh;
+    glfwGetWindowSize(g_window, &w, &h);
+    glfwGetFramebufferSize(g_window, &fw, &fh);
+    g_info.width = w; g_info.height = h;
+    g_info.phys_width = fw; g_info.phys_height = fh;
+    float sx = 1.0f, sy = 1.0f;
+    glfwGetWindowContentScale(g_window, &sx, &sy);
+    g_info.dpi_scale = sx;
+}
+}
+
+namespace cafe {
+bool windowCreate(int width, int height, const char* title) {
+    if (!glfwInit()) { log(Log::Error, "could not initialise the window system (GLFW)"); return false; }
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);   // Vulkan renders into it
+    g_window = glfwCreateWindow(width, height, title, nullptr, nullptr);
+    if (!g_window) { log(Log::Error, "could not create the window"); return false; }
+    WindowSystem::WindowHandleInfo h{};
+#if defined(_WIN32)
+    h.backend = WindowSystem::WindowHandleInfo::Backend::Windows;
+    h.surface = glfwGetWin32Window(g_window);
+#else
+    h.backend = WindowSystem::WindowHandleInfo::Backend::X11;
+    h.display = glfwGetX11Display();
+    h.surface = (void*)(uintptr_t)glfwGetX11Window(g_window);
+#endif
+    g_info.window_main = h;
+    g_info.canvas_main = h;
+    g_info.pad_open = false;
+    g_info.app_active = true;
+    g_info.is_fullscreen = false;
+    updateSizes();
+    glfwSetFramebufferSizeCallback(g_window, [](GLFWwindow*, int, int) { updateSizes(); });
+    glfwSetWindowFocusCallback(g_window, [](GLFWwindow*, int focused) { g_info.app_active = focused != 0; });
+    glfwSetKeyCallback(g_window, [](GLFWwindow*, int key, int, int action, int) {
+        if (action == GLFW_REPEAT) return;
+        g_info.set_keystate(uint32(key), action == GLFW_PRESS);
+    });
+    return true;
+}
+
+// ---- input: keyboard + first connected controller, mapped to the Wii U GamePad ----
+namespace {
+enum : uint32_t {
+    VPAD_A = 0x8000, VPAD_B = 0x4000, VPAD_X = 0x2000, VPAD_Y = 0x1000,
+    VPAD_LEFT = 0x0800, VPAD_RIGHT = 0x0400, VPAD_UP = 0x0200, VPAD_DOWN = 0x0100,
+    VPAD_ZL = 0x0080, VPAD_ZR = 0x0040, VPAD_L = 0x0020, VPAD_R = 0x0010,
+    VPAD_PLUS = 0x0008, VPAD_MINUS = 0x0004, VPAD_HOME = 0x0002,
+    VPAD_STICK_R = 0x00020000, VPAD_STICK_L = 0x00040000,
+    VPAD_L_UP = 0x10000000, VPAD_L_DOWN = 0x08000000, VPAD_L_LEFT = 0x40000000, VPAD_L_RIGHT = 0x20000000,
+    VPAD_R_UP = 0x01000000, VPAD_R_DOWN = 0x00800000, VPAD_R_LEFT = 0x04000000, VPAD_R_RIGHT = 0x02000000,
+};
+std::mutex g_padMutex;
+cafe::PadState g_pad;
+
+float deadzone(float v) { return std::fabs(v) < 0.15f ? 0.0f : std::clamp(v, -1.0f, 1.0f); }
+
+void samplePad() {
+    cafe::PadState p;
+    auto key = [](int k) { return glfwGetKey(g_window, k) == GLFW_PRESS; };
+    // keyboard (see README for the layout)
+    struct { int key; uint32_t bit; } keys[] = {
+        {GLFW_KEY_ENTER, VPAD_A}, {GLFW_KEY_BACKSPACE, VPAD_B}, {GLFW_KEY_X, VPAD_X}, {GLFW_KEY_Y, VPAD_Y},
+        {GLFW_KEY_UP, VPAD_UP}, {GLFW_KEY_DOWN, VPAD_DOWN}, {GLFW_KEY_LEFT, VPAD_LEFT}, {GLFW_KEY_RIGHT, VPAD_RIGHT},
+        {GLFW_KEY_Q, VPAD_L}, {GLFW_KEY_E, VPAD_R}, {GLFW_KEY_1, VPAD_ZL}, {GLFW_KEY_3, VPAD_ZR},
+        {GLFW_KEY_P, VPAD_PLUS}, {GLFW_KEY_M, VPAD_MINUS}, {GLFW_KEY_F, VPAD_STICK_L}, {GLFW_KEY_H, VPAD_STICK_R},
+    };
+    for (auto& k : keys) if (key(k.key)) p.buttons |= k.bit;
+    p.lx = float(key(GLFW_KEY_D)) - float(key(GLFW_KEY_A));
+    p.ly = float(key(GLFW_KEY_W)) - float(key(GLFW_KEY_S));
+    p.rx = float(key(GLFW_KEY_L)) - float(key(GLFW_KEY_J));
+    p.ry = float(key(GLFW_KEY_I)) - float(key(GLFW_KEY_K));
+    // first controller with a gamepad mapping (Xbox, PlayStation, Switch Pro, ...), by button label
+    for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) {
+        GLFWgamepadstate gs;
+        if (!glfwJoystickIsGamepad(j) || !glfwGetGamepadState(j, &gs)) continue;
+        struct { int b; uint32_t bit; } btn[] = {
+            {GLFW_GAMEPAD_BUTTON_A, VPAD_A}, {GLFW_GAMEPAD_BUTTON_B, VPAD_B}, {GLFW_GAMEPAD_BUTTON_X, VPAD_X}, {GLFW_GAMEPAD_BUTTON_Y, VPAD_Y},
+            {GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, VPAD_L}, {GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, VPAD_R},
+            {GLFW_GAMEPAD_BUTTON_BACK, VPAD_MINUS}, {GLFW_GAMEPAD_BUTTON_START, VPAD_PLUS},
+            {GLFW_GAMEPAD_BUTTON_LEFT_THUMB, VPAD_STICK_L}, {GLFW_GAMEPAD_BUTTON_RIGHT_THUMB, VPAD_STICK_R},
+            {GLFW_GAMEPAD_BUTTON_DPAD_UP, VPAD_UP}, {GLFW_GAMEPAD_BUTTON_DPAD_DOWN, VPAD_DOWN},
+            {GLFW_GAMEPAD_BUTTON_DPAD_LEFT, VPAD_LEFT}, {GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, VPAD_RIGHT},
+        };
+        for (auto& b : btn) if (gs.buttons[b.b] == GLFW_PRESS) p.buttons |= b.bit;
+        if (gs.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f) p.buttons |= VPAD_ZL;
+        if (gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f) p.buttons |= VPAD_ZR;
+        auto pick = [](float kb, float pad) { return kb != 0.0f ? kb : pad; };
+        p.lx = pick(p.lx, deadzone(gs.axes[GLFW_GAMEPAD_AXIS_LEFT_X]));
+        p.ly = pick(p.ly, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]));   // GLFW: down is +, Wii U: up is +
+        p.rx = pick(p.rx, deadzone(gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_X]));
+        p.ry = pick(p.ry, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]));
+        break;
+    }
+    // stick directions also show up as buttons on the real GamePad
+    if (p.lx < -0.5f) p.buttons |= VPAD_L_LEFT;  if (p.lx > 0.5f) p.buttons |= VPAD_L_RIGHT;
+    if (p.ly > 0.5f) p.buttons |= VPAD_L_UP;     if (p.ly < -0.5f) p.buttons |= VPAD_L_DOWN;
+    if (p.rx < -0.5f) p.buttons |= VPAD_R_LEFT;  if (p.rx > 0.5f) p.buttons |= VPAD_R_RIGHT;
+    if (p.ry > 0.5f) p.buttons |= VPAD_R_UP;     if (p.ry < -0.5f) p.buttons |= VPAD_R_DOWN;
+    // F9 arms a one-frame GPU capture (debugging)
+    static bool s_f9 = false;
+    bool f9 = key(GLFW_KEY_F9);
+    if (f9 && !s_f9) cafe::gpuCaptureRequest();
+    s_f9 = f9;
+    // ignore input while another window has focus (CAFE_INPUT_ALWAYS=1 turns this off)
+    static const bool s_always = getenv("CAFE_INPUT_ALWAYS") != nullptr;
+    bool focused = glfwGetWindowAttrib(g_window, GLFW_FOCUSED) != 0;
+    if (!focused && !s_always) p = cafe::PadState{};
+    static const bool s_debug = getenv("CAFE_INPUT_DEBUG") != nullptr;
+    static uint32_t s_lastButtons = 0;
+    if (s_debug && p.buttons != s_lastButtons)
+        cafe::log(cafe::Log::Info, "input: buttons %08x (focused %d) sticks %.2f %.2f %.2f %.2f", p.buttons, focused, p.lx, p.ly, p.rx, p.ry);
+    s_lastButtons = p.buttons;
+    std::lock_guard<std::mutex> lk(g_padMutex);
+    g_pad = p;
+}
+}
+
+PadState inputGetPad() { std::lock_guard<std::mutex> lk(g_padMutex); return g_pad; }
+
+// Pumps window events and samples input; returns false once the window was closed.
+bool windowPump() {
+    if (!g_window) return true;
+    glfwPollEvents();
+    samplePad();
+    return !glfwWindowShouldClose(g_window);
+}
+
+void windowDestroy() {
+    if (g_window) glfwDestroyWindow(g_window);
+    glfwTerminate();
+    g_window = nullptr;
+}
+} // namespace cafe
+
+// ---- Cemu WindowSystem interface ----
+namespace WindowSystem {
+WindowInfo& GetWindowInfo() { return g_info; }
+void GetWindowPhysSize(int& w, int& h) { w = g_info.phys_width; h = g_info.phys_height; }
+void GetPadWindowPhysSize(int& w, int& h) { w = 0; h = 0; }
+double GetWindowDPIScale() { return g_info.dpi_scale; }
+double GetPadDPIScale() { return 1.0; }
+bool IsPadWindowOpen() { return false; }
+bool IsKeyDown(PlatformKeyCodes key) {
+    switch (key) {
+    case PlatformKeyCodes::LCONTROL: return g_info.get_keystate(GLFW_KEY_LEFT_CONTROL);
+    case PlatformKeyCodes::RCONTROL: return g_info.get_keystate(GLFW_KEY_RIGHT_CONTROL);
+    case PlatformKeyCodes::TAB: return g_info.get_keystate(GLFW_KEY_TAB);
+    case PlatformKeyCodes::ESCAPE: return g_info.get_keystate(GLFW_KEY_ESCAPE);
+    }
+    return false;
+}
+void UpdateWindowTitles(bool, bool, double fps) {
+    // window titles must be changed from the main thread; remember the value for the pump
+    static double lastFps = 0;
+    lastFps = fps;
+    (void)lastFps;
+}
+}

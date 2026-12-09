@@ -1,4 +1,3 @@
-// Modified for botw-recomp: removed StackAllocator/SysAllocator includes and the fmt formatter.
 #pragma once
 #include <type_traits>
 #include "betype.h"
@@ -177,3 +176,15 @@ class MEMPTR : MEMPTRBase
 static_assert(sizeof(MEMPTR<void*>) == sizeof(uint32be));
 static_assert(std::is_trivially_copyable_v<MEMPTR<void*>>);
 
+#include "StackAllocator.h"
+#include "SysAllocator.h"
+
+template<typename T>
+struct fmt::formatter<MEMPTR<T>> : formatter<string_view>
+{
+	template<typename FormatContext>
+	auto format(const MEMPTR<T>& v, FormatContext& ctx) const -> format_context::iterator
+	{
+		return fmt::format_to(ctx.out(), "{:#x}", v.GetMPTR());
+	}
+};

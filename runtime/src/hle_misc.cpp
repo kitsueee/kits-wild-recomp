@@ -1,5 +1,8 @@
 // Small system libraries: proc_ui, vpad, padscore, nn_save, nn_aoc, nn_act, nn_boss,
 // nn_nfp, sysapp, zlib125, snd_core (silent), h264 (no decoding yet).
+#include <thread>
+#include <chrono>
+#include <atomic>
 #include "runtime.h"
 #include <zlib.h>
 #include <cstring>
@@ -23,11 +26,24 @@ HLE_FUNC(proc_ui, ProcUIShutdown) {}
 
 // ------------------------------------------------------------------ GamePad (vpad): connected, nothing pressed yet
 // VPADRead(chan, VPADStatus* buffers, count, s32* error) -> samples written
+// VPADStatus (0xAC bytes, big-endian): +0 hold, +4 trigger, +8 release, +0x0C left stick (x, y),
+// +0x14 right stick, +0x50 error, +0x52 touch, +0xA1 battery. Input comes from the window (keyboard
+// and controller); trigger/release are the edges since the previous read.
+namespace { std::mutex g_vpadMutex; uint32_t g_vpadPrevHold = 0; }
+static void wrf32(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); wr32(a, u); }
 HLE_FUNC(vpad, VPADRead) {
     uint32_t chan = ARG(0), buf = ARG(1), count = ARG(2), err = ARG(3);
     if (chan != 0 || !count) { if (err) wr32(err, uint32_t(-2)); RET(0); }
+    PadState p = inputGetPad();
+    uint32_t prev;
+    { std::lock_guard<std::mutex> lk(g_vpadMutex); prev = g_vpadPrevHold; g_vpadPrevHold = p.buttons; }
     memset(gptr(buf), 0, 0xAC);
-    wr8(buf + 0xA0, 0xC0);          // battery: full
+    wr32(buf + 0x00, p.buttons);
+    wr32(buf + 0x04, p.buttons & ~prev);
+    wr32(buf + 0x08, prev & ~p.buttons);
+    wrf32(buf + 0x0C, p.lx); wrf32(buf + 0x10, p.ly);
+    wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
+    wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
     RET(1);
 }
@@ -206,9 +222,95 @@ uint32_t g_voicePool = 0;
 bool g_voiceUsed[AX_MAX_VOICES] = {};
 std::mutex g_axMutex;
 }
-HLE_FUNC(snd_core, AXInit) {}
-HLE_FUNC(snd_core, AXInitProfile) {}
+// AX runs a 3 ms audio frame on the DSP side and calls the app's frame callbacks after each one.
+// nw::snd drives its sound threads and task processing from that callback, so it must tick
+// even though nothing is mixed yet. Aux and final-mix callbacks need sample buffers; they are
+// recorded (so the AXGet* calls return what was set) but not called until audio output exists.
+namespace {
+constexpr int AX_MAX_APP_CALLBACKS = 64;
+uint32_t g_axAppFrameCallbacks[AX_MAX_APP_CALLBACKS] = {};
+uint32_t g_axAuxCallback[3][3] = {}, g_axAuxContext[3][3] = {}; // [device][aux bus]
+uint32_t g_axFinalMixCallback[3] = {};
+uint32_t g_axExceedCallback = 0;
+std::atomic<bool> g_axTickStarted{false};
+std::atomic<uint64_t> g_axFrames{0};
+
+void axStartTick() {
+    if (g_axTickStarted.exchange(true)) return;
+    startGuestServiceThread(0, [](PPCContext& ctx, uint32_t stackTop) {
+        using clock = std::chrono::steady_clock;
+        auto next = clock::now();
+        for (;;) {
+            next += std::chrono::microseconds(3000);
+            std::this_thread::sleep_until(next);
+            uint32_t cbs[AX_MAX_APP_CALLBACKS];
+            { std::lock_guard<std::mutex> lk(g_axMutex); memcpy(cbs, g_axAppFrameCallbacks, sizeof cbs); }
+            for (uint32_t cb : cbs) {
+                if (!cb) continue;
+                initGuestCallContext(ctx, stackTop);
+                ctx.coreId = 0;
+                callGuest(ctx, cb);
+            }
+            // final mix: each device callback gets AXFINALMIXCBPARAM { u32 data (-> per-channel s32 buffers),
+            // u16 numChannelInput, u16 numSamples, u16 numDevices, u16 numChannelOutput } with silent samples
+            for (uint32_t dev = 0; dev < 2; dev++) {
+                uint32_t cb = g_axFinalMixCallback[dev];
+                if (!cb) continue;
+                const uint32_t channels = dev == 0 ? 6 : 4, samples = 144;
+                static uint32_t param[2] = {}, ptrs[2] = {}, bufs[2] = {};
+                if (!param[dev]) {
+                    param[dev] = runtimeAlloc(0x10, 0x20);
+                    ptrs[dev] = runtimeAlloc(4 * channels * 2, 0x20);
+                    bufs[dev] = runtimeAlloc(4 * samples * channels * 2, 0x40);
+                }
+                memset(gptr(bufs[dev]), 0, 4 * samples * channels * 2);
+                for (uint32_t c = 0; c < channels * 2; c++) wr32(ptrs[dev] + 4 * c, bufs[dev] + c * samples * 4);
+                wr32(param[dev], ptrs[dev]);
+                wr16(param[dev] + 4, uint16_t(channels));
+                wr16(param[dev] + 6, uint16_t(samples));
+                wr16(param[dev] + 8, 1);
+                wr16(param[dev] + 10, uint16_t(channels));
+                initGuestCallContext(ctx, stackTop);
+                ctx.coreId = 0;
+                ctx.r[3] = param[dev];
+                callGuest(ctx, cb);
+            }
+            g_axFrames++;
+            if (clock::now() - next > std::chrono::milliseconds(100)) next = clock::now(); // don't try to catch up after a stall
+        }
+    });
+}
+}
+uint64_t axFrameCount() { return g_axFrames.load(); }
+
+HLE_FUNC(snd_core, AXInit) { axStartTick(); }
+HLE_FUNC(snd_core, AXInitProfile) { axStartTick(); }
+HLE_FUNC(snd_core, AXIsInit) { RET(g_axTickStarted ? 1 : 0); }
 HLE_FUNC(snd_core, AXQuit) {}
+// AXRegisterAppFrameCallback(func) -> 0 ok, -15 already registered / table full (AX_RESULT_*)
+HLE_FUNC(snd_core, AXRegisterAppFrameCallback) {
+    std::lock_guard<std::mutex> lk(g_axMutex);
+    uint32_t f = ARG(0);
+    if (!f) RET(uint32_t(-17));
+    for (uint32_t cb : g_axAppFrameCallbacks) if (cb == f) RET(uint32_t(-15));
+    for (uint32_t& cb : g_axAppFrameCallbacks) if (!cb) { cb = f; RET(0); }
+    RET(uint32_t(-15));
+}
+HLE_FUNC(snd_core, AXDeregisterAppFrameCallback) {
+    std::lock_guard<std::mutex> lk(g_axMutex);
+    for (uint32_t& cb : g_axAppFrameCallbacks) if (cb == ARG(0)) { cb = 0; RET(0); }
+    RET(uint32_t(-17));
+}
+// AXRegisterAuxCallback(device, deviceId, auxId, func, context)
+HLE_FUNC(snd_core, AXRegisterAuxCallback) {
+    uint32_t dev = ARG(0), aux = ARG(2);
+    if (dev < 3 && aux < 3) { g_axAuxCallback[dev][aux] = ARG(3); g_axAuxContext[dev][aux] = ARG(4); }
+    RET(0);
+}
+// AXRegisterDeviceFinalMixCallback(device, func)
+HLE_FUNC(snd_core, AXRegisterDeviceFinalMixCallback) { if (ARG(0) < 3) g_axFinalMixCallback[ARG(0)] = ARG(1); RET(0); }
+// AXRegisterExceedCallback(func) -> previous
+HLE_FUNC(snd_core, AXRegisterExceedCallback) { uint32_t prev = g_axExceedCallback; g_axExceedCallback = ARG(0); RET(prev); }
 HLE_FUNC(snd_core, AXUserIsProtected) { RET(0); }
 // AXAcquireVoiceEx(priority, callback, userContext) -> AXVoice*
 HLE_FUNC(snd_core, AXAcquireVoiceEx) {
@@ -233,10 +335,17 @@ HLE_FUNC(snd_core, AXGetVoiceOffsets) { if (ARG(1)) memset(gptr(ARG(1)), 0, 0x14
 HLE_FUNC(snd_core, AXGetVoiceCurrentOffsetEx) { RET(0); }
 HLE_FUNC(snd_core, AXGetVoiceLoopCount) { RET(0); }
 HLE_FUNC(snd_core, AXGetDeviceMode) { if (ARG(1)) wr32(ARG(1), 0); RET(0); }
-HLE_FUNC(snd_core, AXGetDeviceFinalMixCallback) { if (ARG(1)) wr32(ARG(1), 0); RET(0); }
+HLE_FUNC(snd_core, AXGetDeviceFinalMixCallback) { if (ARG(1)) wr32(ARG(1), ARG(0) < 3 ? g_axFinalMixCallback[ARG(0)] : 0); RET(0); }
 HLE_FUNC(snd_core, AXGetDeviceFinalOutput) { RET(0); }
 HLE_FUNC(snd_core, AXGetDeviceUpsampleStage) { if (ARG(1)) wr32(ARG(1), 0); RET(0); }
-HLE_FUNC(snd_core, AXGetAuxCallback) { if (ARG(3)) wr32(ARG(3), 0); if (ARG(4)) wr32(ARG(4), 0); RET(0); }
+// AXGetAuxCallback(device, deviceId, auxId, outFunc, outContext)
+HLE_FUNC(snd_core, AXGetAuxCallback) {
+    uint32_t dev = ARG(0), aux = ARG(2);
+    bool ok = dev < 3 && aux < 3;
+    if (ARG(3)) wr32(ARG(3), ok ? g_axAuxCallback[dev][aux] : 0);
+    if (ARG(4)) wr32(ARG(4), ok ? g_axAuxContext[dev][aux] : 0);
+    RET(0);
+}
 HLE_FUNC(snd_core, AXGetSwapProfile) { RET(0); }
 HLE_FUNC(snd_core, AXRmtGetSamplesLeft) { RET(0); }
 HLE_FUNC(snd_core, AXRmtGetSamples) { RET(0); }

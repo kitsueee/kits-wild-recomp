@@ -115,15 +115,16 @@ static void gameLog(std::string s) {
 using namespace cafe;
 
 // ---- memory ----
-HLE_FUNC(coreinit, memcpy) { memcpy(gptr(ARG(0)), gptr(ARG(1)), ARG(2)); RET(ARG(0)); }
+HLE_FUNC(coreinit, memcpy) { memcpy(gptr(ARG(0)), gptr(ARG(1)), ARG(2)); gpuNotifyCpuWrite(ARG(0), ARG(2)); RET(ARG(0)); }   // COS memcpy flushes the cache
 HLE_FUNC(coreinit, memmove) { memmove(gptr(ARG(0)), gptr(ARG(1)), ARG(2)); RET(ARG(0)); }
 HLE_FUNC(coreinit, memset) { memset(gptr(ARG(0)), int(ARG(1)), ARG(2)); RET(ARG(0)); }
-HLE_FUNC(coreinit, OSBlockMove) { memmove(gptr(ARG(0)), gptr(ARG(1)), ARG(2)); RET(ARG(0)); }
+HLE_FUNC(coreinit, OSBlockMove) { memmove(gptr(ARG(0)), gptr(ARG(1)), ARG(2)); if (ARG(3)) gpuNotifyCpuWrite(ARG(0), ARG(2)); RET(ARG(0)); }
 HLE_FUNC(coreinit, OSBlockSet) { memset(gptr(ARG(0)), int(ARG(1)), ARG(2)); RET(ARG(0)); }
-HLE_FUNC(coreinit, DCFlushRange) {}
-HLE_FUNC(coreinit, DCFlushRangeNoSync) {}
+HLE_FUNC(coreinit, DCFlushRange) { gpuNotifyCpuWrite(ARG(0), ARG(1)); }
+HLE_FUNC(coreinit, DCStoreRangeNoSync) { gpuNotifyCpuWrite(ARG(0), ARG(1)); }
+HLE_FUNC(coreinit, DCFlushRangeNoSync) { gpuNotifyCpuWrite(ARG(0), ARG(1)); }
 HLE_FUNC(coreinit, DCInvalidateRange) {}
-HLE_FUNC(coreinit, DCZeroRange) { memset(gptr(ARG(0) & ~31u), 0, ((ARG(0) & 31) + ARG(1) + 31) & ~31u); }
+HLE_FUNC(coreinit, DCZeroRange) { uint32_t a = ARG(0) & ~31u, n = ((ARG(0) & 31) + ARG(1) + 31) & ~31u; memset(gptr(a), 0, n); gpuNotifyCpuWrite(a, n); }
 HLE_FUNC(coreinit, OSCoherencyBarrier) { std::atomic_thread_fence(std::memory_order_seq_cst); }
 HLE_FUNC(coreinit, OSMemoryBarrier) { std::atomic_thread_fence(std::memory_order_seq_cst); }
 
