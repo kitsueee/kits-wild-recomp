@@ -891,6 +891,8 @@ bool PipelineCompiler::InitFromCurrentGPUState(PipelineInfo* pipelineInfo, const
 	pipelineLayoutInfo.pSetLayouts = descriptorSetLayout;
 	pipelineLayoutInfo.pPushConstantRanges = nullptr;
 	pipelineLayoutInfo.pushConstantRangeCount = 0;
+	if (vkRenderer->m_featureControl.deviceExtensions.graphics_pipeline_library)
+		pipelineLayoutInfo.flags = VK_PIPELINE_LAYOUT_CREATE_INDEPENDENT_SETS_BIT_EXT; // lets vertex and pixel libraries be built and reused separately
 
 	VkResult result = vkCreatePipelineLayout(vkRenderer->m_logicalDevice, &pipelineLayoutInfo, nullptr, &m_pipelineLayout);
 	if (result != VK_SUCCESS)
@@ -950,6 +952,9 @@ bool PipelineCompiler::Compile(bool forceCompile, bool isRenderThread, bool show
 		if (!InitShaderStages(vkRenderer, m_vkVertexShader, m_vkPixelShader, m_vkGeometryShader))
 			return true; // invalid shaders, cannot compile
 	}
+
+	if (vkRenderer->m_featureControl.deviceExtensions.graphics_pipeline_library && !m_rectEmulationGS)
+		return CompileGPL(forceCompile, isRenderThread, showInOverlay);
 
 	VkGraphicsPipelineCreateInfo pipelineInfo{};
 	pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -1160,4 +1165,337 @@ void PipelineCompiler::CompileThreadPool_Stop()
 void PipelineCompiler::CompileThreadPool_QueueCompilation(PipelineCompiler* v)
 {
 	s_pipelineCompileRequests.push(v);
+}
+
+// ##########################################################################################################################################
+// VK_EXT_graphics_pipeline_library
+//
+// Instead of one monolithic pipeline per state combination, every pipeline is assembled from four parts:
+//   vertex input      (vertex formats + primitive type)
+//   pre-rasterization (vertex/geometry shader + rasterizer state)
+//   fragment shader   (pixel shader + depth/stencil state)
+//   fragment output   (blend state + render target formats)
+// Each part is compiled once and kept for the rest of the session (and in the Vulkan pipeline cache on disk). A new combination
+// only needs a fast link of already-built parts, which takes a fraction of a millisecond instead of a full driver compile.
+// The parts are created with the same pipeline cache as normal pipelines, so they persist between runs as well.
+
+namespace
+{
+	struct GPLHasher
+	{
+		uint64 h = 0xcbf29ce484222325ull;
+		void add(const void* data, size_t size)
+		{
+			const uint8* p = (const uint8*)data;
+			for (size_t i = 0; i < size; i++)
+			{
+				h ^= p[i];
+				h *= 0x100000001b3ull;
+			}
+		}
+		template<typename T>
+		void val(const T& v) { add(&v, sizeof(T)); }
+	};
+
+	struct GPLLibraryCache
+	{
+		std::mutex mtx;
+		std::unordered_map<uint64, VkPipeline> parts[4];
+	};
+
+	GPLLibraryCache& GetGPLCache()
+	{
+		static GPLLibraryCache s_cache;
+		return s_cache;
+	}
+
+	enum GPLPart
+	{
+		GPL_VERTEX_INPUT = 0,
+		GPL_PRE_RASTER = 1,
+		GPL_FRAGMENT_SHADER = 2,
+		GPL_FRAGMENT_OUTPUT = 3,
+	};
+
+	VkGraphicsPipelineLibraryFlagsEXT GPLPartFlag(int part)
+	{
+		switch (part)
+		{
+		case GPL_VERTEX_INPUT: return VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT;
+		case GPL_PRE_RASTER: return VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT;
+		case GPL_FRAGMENT_SHADER: return VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT;
+		default: return VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT;
+		}
+	}
+
+	std::atomic<uint64> s_gplLinkCount{0};
+	std::atomic<uint64> s_gplPartsBuilt{0};
+}
+
+bool PipelineCompiler::CompileGPL(bool forceCompile, bool isRenderThread, bool showInOverlay)
+{
+	VulkanRenderer* vkRenderer = VulkanRenderer::GetInstance();
+	VkDevice device = vkRenderer->m_logicalDevice;
+	const bool useRobustness = vkRenderer->m_featureControl.deviceExtensions.pipeline_robustness && m_requestRobustBufferAccess;
+
+	// --- compute a key for each part ---
+	GPLHasher common;
+	common.val(useRobustness);
+	common.add(dynamicStates.data(), dynamicStates.size() * sizeof(VkDynamicState));
+
+	GPLHasher renderPassHash; // render pass handle and the formats behind it
+	renderPassHash.val(m_renderPassObj->m_renderPass);
+	renderPassHash.val(m_renderPassObj->m_hashForPipeline);
+
+	GPLHasher msaa;
+	msaa.val(multisampling.rasterizationSamples);
+	msaa.val(multisampling.sampleShadingEnable);
+	msaa.val(multisampling.minSampleShading);
+	msaa.val(multisampling.alphaToCoverageEnable);
+	msaa.val(multisampling.alphaToOneEnable);
+
+	uint64 keys[4];
+	{
+		GPLHasher k = common;
+		k.add(vertexInputBindingDescription.data(), vertexInputBindingDescription.size() * sizeof(VkVertexInputBindingDescription));
+		k.val((uint32)0xABCD0001);
+		k.add(vertexInputAttributeDescription.data(), vertexInputAttributeDescription.size() * sizeof(VkVertexInputAttributeDescription));
+		k.val((uint32)0xABCD0002);
+		if (vertexInputInfo.pNext)
+			k.add(m_vertexInputBindingDivisors.data(), m_vertexInputBindingDivisors.size() * sizeof(VkVertexInputBindingDivisorDescriptionKHR));
+		k.val(inputAssembly.topology);
+		k.val(inputAssembly.primitiveRestartEnable);
+		keys[GPL_VERTEX_INPUT] = k.h;
+	}
+	{
+		GPLHasher k = common;
+		k.val(renderPassHash.h);
+		for (auto& stage : shaderStages)
+		{
+			if (stage.stage == VK_SHADER_STAGE_FRAGMENT_BIT)
+				continue;
+			k.val(stage.stage);
+			k.val(stage.module);
+		}
+		if (m_vkVertexShader) { k.val(m_vkVertexShader->GetBaseHash()); k.val(m_vkVertexShader->GetAuxHash()); }
+		if (m_vkGeometryShader) { k.val(m_vkGeometryShader->GetBaseHash()); k.val(m_vkGeometryShader->GetAuxHash()); }
+		k.val(m_vkPixelShader != nullptr);
+		k.val(descriptorSetLayoutCount);
+		k.val(rasterizer.depthClampEnable);
+		k.val(rasterizer.rasterizerDiscardEnable);
+		k.val(rasterizer.polygonMode);
+		k.val(rasterizer.cullMode);
+		k.val(rasterizer.frontFace);
+		k.val(rasterizer.depthBiasEnable);
+		k.val(rasterizer.depthBiasConstantFactor);
+		k.val(rasterizer.depthBiasClamp);
+		k.val(rasterizer.depthBiasSlopeFactor);
+		k.val(rasterizer.lineWidth);
+		k.val(rasterizer.pNext != nullptr);
+		if (rasterizer.pNext)
+			k.val(rasterizerExt.depthClipEnable);
+		k.val(viewportState.viewportCount);
+		k.val(viewportState.scissorCount);
+		keys[GPL_PRE_RASTER] = k.h;
+	}
+	{
+		GPLHasher k = common;
+		k.val(renderPassHash.h);
+		k.val(msaa.h);
+		for (auto& stage : shaderStages)
+		{
+			if (stage.stage != VK_SHADER_STAGE_FRAGMENT_BIT)
+				continue;
+			k.val(stage.module);
+		}
+		if (m_vkPixelShader) { k.val(m_vkPixelShader->GetBaseHash()); k.val(m_vkPixelShader->GetAuxHash()); }
+		k.val(m_vkGeometryShader != nullptr);
+		k.val(descriptorSetLayoutCount);
+		// depth/stencil state: every member from flags onwards is a 32-bit value, so the raw bytes are padding-free
+		k.add(&depthStencilState.flags, sizeof(VkPipelineDepthStencilStateCreateInfo) - offsetof(VkPipelineDepthStencilStateCreateInfo, flags));
+		keys[GPL_FRAGMENT_SHADER] = k.h;
+	}
+	{
+		GPLHasher k = common;
+		k.val(renderPassHash.h);
+		k.val(msaa.h);
+		k.val(colorBlending.logicOpEnable);
+		k.val(colorBlending.logicOp);
+		k.val(colorBlending.attachmentCount);
+		k.add(colorBlending.blendConstants, sizeof(colorBlending.blendConstants));
+		k.add(colorBlendAttachments.data(), colorBlending.attachmentCount * sizeof(VkPipelineColorBlendAttachmentState));
+		keys[GPL_FRAGMENT_OUTPUT] = k.h;
+	}
+
+	// --- look up existing parts ---
+	VkPipeline parts[4] = {};
+	auto& cache = GetGPLCache();
+	{
+		std::lock_guard lock(cache.mtx);
+		for (int i = 0; i < 4; i++)
+		{
+			auto it = cache.parts[i].find(keys[i]);
+			if (it != cache.parts[i].end())
+				parts[i] = it->second;
+		}
+	}
+
+	// --- build missing parts ---
+	auto makeLayout = [&](int part) -> VkPipelineLayout
+	{
+		// pre-rasterization only sees the vertex/geometry sets, fragment shader only the pixel set (independent sets)
+		VkDescriptorSetLayout sets[3] = {};
+		for (sint32 i = 0; i < descriptorSetLayoutCount; i++)
+			sets[i] = descriptorSetLayout[i];
+		const bool hasPS = m_vkPixelShader != nullptr;
+		if (part == GPL_PRE_RASTER)
+		{
+			if (hasPS && descriptorSetLayoutCount > 1)
+				sets[1] = VK_NULL_HANDLE;
+		}
+		else
+		{
+			sets[0] = VK_NULL_HANDLE;
+			if (descriptorSetLayoutCount > 2)
+				sets[2] = VK_NULL_HANDLE;
+			if (!hasPS && descriptorSetLayoutCount > 1)
+				sets[1] = VK_NULL_HANDLE;
+		}
+		VkPipelineLayoutCreateInfo layoutInfo{};
+		layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		layoutInfo.flags = VK_PIPELINE_LAYOUT_CREATE_INDEPENDENT_SETS_BIT_EXT;
+		layoutInfo.setLayoutCount = descriptorSetLayoutCount;
+		layoutInfo.pSetLayouts = sets;
+		VkPipelineLayout layout = VK_NULL_HANDLE;
+		if (vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout) != VK_SUCCESS)
+			return VK_NULL_HANDLE;
+		return layout;
+	};
+
+	for (int part = 0; part < 4; part++)
+	{
+		if (parts[part] != VK_NULL_HANDLE)
+			continue;
+
+		VkGraphicsPipelineLibraryCreateInfoEXT libInfo{};
+		libInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT;
+		libInfo.flags = GPLPartFlag(part);
+
+		VkPipelineRobustnessCreateInfoEXT robustness{};
+		void* chain = &libInfo;
+		if (useRobustness && (part == GPL_PRE_RASTER || part == GPL_FRAGMENT_SHADER))
+		{
+			robustness.sType = VK_STRUCTURE_TYPE_PIPELINE_ROBUSTNESS_CREATE_INFO_EXT;
+			robustness.storageBuffers = VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_ROBUST_BUFFER_ACCESS_EXT;
+			robustness.uniformBuffers = VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_ROBUST_BUFFER_ACCESS_EXT;
+			robustness.vertexInputs = VK_PIPELINE_ROBUSTNESS_BUFFER_BEHAVIOR_DEVICE_DEFAULT_EXT;
+			robustness.images = VK_PIPELINE_ROBUSTNESS_IMAGE_BEHAVIOR_DEVICE_DEFAULT_EXT;
+			robustness.pNext = &libInfo;
+			chain = &robustness;
+		}
+
+		std::vector<VkPipelineShaderStageCreateInfo> stages;
+		VkGraphicsPipelineCreateInfo info{};
+		info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+		info.pNext = chain;
+		info.flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
+		if (!forceCompile)
+			info.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT_EXT;
+		info.pDynamicState = &dynamicState;
+		VkPipelineLayout layout = VK_NULL_HANDLE;
+		switch (part)
+		{
+		case GPL_VERTEX_INPUT:
+			info.pVertexInputState = &vertexInputInfo;
+			info.pInputAssemblyState = &inputAssembly;
+			break;
+		case GPL_PRE_RASTER:
+			for (auto& stage : shaderStages)
+				if (stage.stage != VK_SHADER_STAGE_FRAGMENT_BIT)
+					stages.emplace_back(stage);
+			info.stageCount = (uint32)stages.size();
+			info.pStages = stages.data();
+			info.pViewportState = &viewportState;
+			info.pRasterizationState = &rasterizer;
+			info.renderPass = m_renderPassObj->m_renderPass;
+			info.subpass = 0;
+			layout = makeLayout(part);
+			info.layout = layout;
+			break;
+		case GPL_FRAGMENT_SHADER:
+			for (auto& stage : shaderStages)
+				if (stage.stage == VK_SHADER_STAGE_FRAGMENT_BIT)
+					stages.emplace_back(stage);
+			info.stageCount = (uint32)stages.size();
+			info.pStages = stages.data();
+			info.pDepthStencilState = &depthStencilState;
+			info.pMultisampleState = &multisampling;
+			info.renderPass = m_renderPassObj->m_renderPass;
+			info.subpass = 0;
+			layout = makeLayout(part);
+			info.layout = layout;
+			break;
+		case GPL_FRAGMENT_OUTPUT:
+			info.pColorBlendState = &colorBlending;
+			info.pMultisampleState = &multisampling;
+			info.renderPass = m_renderPassObj->m_renderPass;
+			info.subpass = 0;
+			break;
+		}
+
+		VkPipeline lib = VK_NULL_HANDLE;
+		VkResult result;
+		{
+			std::shared_lock lock(vkRenderer->m_pipeline_cache_save_mutex);
+			result = vkCreateGraphicsPipelines(device, vkRenderer->m_pipeline_cache, 1, &info, nullptr, &lib);
+		}
+		if (layout != VK_NULL_HANDLE)
+			vkDestroyPipelineLayout(device, layout, nullptr);
+
+		if (result == VK_ERROR_PIPELINE_COMPILE_REQUIRED_EXT)
+			return false; // not in the disk cache yet -> caller compiles it in the background
+		if (result != VK_SUCCESS)
+		{
+			cemuLog_log(LogType::Force, "Failed to create graphics pipeline library part {}. Error {}", part, (sint32)result);
+			return true;
+		}
+		s_gplPartsBuilt++;
+
+		std::lock_guard lock(cache.mtx);
+		auto [it, inserted] = cache.parts[part].try_emplace(keys[part], lib);
+		if (!inserted)
+			vkDestroyPipeline(device, lib, nullptr); // another thread built the same part at the same time
+		parts[part] = it->second;
+		if (showInOverlay && (part == GPL_PRE_RASTER || part == GPL_FRAGMENT_SHADER))
+		{
+			if (!isRenderThread)
+				g_compiling_pipelines_async++;
+			g_compiling_pipelines++;
+		}
+	}
+
+	// --- fast link (no link-time optimization) ---
+	VkPipelineLibraryCreateInfoKHR linkInfo{};
+	linkInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR;
+	linkInfo.libraryCount = 4;
+	linkInfo.pLibraries = parts;
+
+	VkGraphicsPipelineCreateInfo pipelineInfo{};
+	pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+	pipelineInfo.pNext = &linkInfo;
+	pipelineInfo.layout = m_pipelineLayout;
+	pipelineInfo.renderPass = m_renderPassObj->m_renderPass;
+	pipelineInfo.subpass = 0;
+
+	VkPipeline pipeline = VK_NULL_HANDLE;
+	VkResult result = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline);
+	if (result != VK_SUCCESS)
+	{
+		cemuLog_log(LogType::Force, "Failed to link graphics pipeline libraries. Error {}", (sint32)result);
+		return true;
+	}
+	m_vkrObjPipeline->SetPipeline(pipeline);
+	s_gplLinkCount++;
+	vkRenderer->m_pipeline_cache_semaphore.notify();
+	return true;
 }

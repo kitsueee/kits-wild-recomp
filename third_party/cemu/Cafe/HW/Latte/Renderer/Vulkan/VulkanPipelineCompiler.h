@@ -30,6 +30,9 @@ private:
 	void InitDepthStencilState();
 	void InitDynamicState(PipelineInfo* pipelineInfo, bool usesBlendConstants, bool usesDepthBias);
 
+	// VK_EXT_graphics_pipeline_library path: build (or reuse) four partial pipelines and fast-link them
+	bool CompileGPL(bool forceCompile, bool isRenderThread, bool showInOverlay);
+
 public:
 	PipelineCompiler();
 	~PipelineCompiler();

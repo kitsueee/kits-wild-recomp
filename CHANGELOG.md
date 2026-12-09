@@ -97,9 +97,9 @@ The project went from nothing to the recompiled game booting and rendering into 
 
 ### Shaders: "it just works"
 - **No shader loading screen.** Cemu's "Loading cached shaders/pipelines" screen, its boot background image and its boot sound are gone. Caches load silently before the game starts. `CAFE_SHADER_LOADING_SCREEN=1` brings the screen back for debugging.
-- Planned next:
-  - pipeline-free rendering with `VK_EXT_shader_object` on GPUs that support it, with a quiet pipeline fallback elsewhere;
-  - translating the game's shaders ahead of time from the user's own game files.
+- **Fast-linked pipelines (`VK_EXT_graphics_pipeline_library`).** Each pipeline is now built from four parts that are compiled once and reused: vertex input, vertex/geometry shader with rasterizer state, pixel shader with depth/stencil state, and blend state with render target formats. A new state combination only needs a fast link of parts that already exist (well under a millisecond) instead of a full driver compile, so most new pipelines no longer stall or skip draws. The parts also go into the Vulkan pipeline cache, so they persist between runs. GPUs or drivers without the extension use the old full pipelines; `CAFE_NO_GPL=1` forces the old path for comparison. The log says which path is in use.
+  - `VK_EXT_shader_object` was considered, but it needs dynamic rendering, which Cemu's renderer doesn't use (it is built around render passes). Pipeline libraries give the same benefit and fit the renderer as it is.
+- Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
 ### Lighting (first room)
 - **Fixed (confirmed on Windows):** the pool glows cyan again, the room's haze is back, and the texture glitches in the first room are gone. Cause: several GX2 functions were empty stubs, some of them silently overriding Cemu's real versions:
@@ -123,7 +123,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 
 ### Noted for later (requested)
 - Frame rates up to 360 fps at correct speed.
-- Shaders without pre-built Vulkan pipelines, to avoid compile stutter.
+- Shaders without pre-built Vulkan pipelines, to avoid compile stutter (first step done: fast-linked pipeline parts).
 
 ### Known issue
 - **With no save data, the game stops before the title screen.** With a save present it continues normally; Cemu's file log shows the same file order up to that point. On a fresh console the game should create a new save, so something on that path is missing.

@@ -301,6 +301,14 @@ void VulkanRenderer::GetDeviceFeatures()
 		prevStruct = &vertexAttributeDivisorFeature;
 	}
 
+	VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gplFeature{};
+	if (m_featureControl.deviceExtensions.graphics_pipeline_library)
+	{
+		gplFeature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT;
+		gplFeature.pNext = prevStruct;
+		prevStruct = &gplFeature;
+	}
+
 	VkPhysicalDeviceFeatures2 physicalDeviceFeatures2{};
 	physicalDeviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	physicalDeviceFeatures2.pNext = prevStruct;
@@ -327,11 +335,25 @@ void VulkanRenderer::GetDeviceFeatures()
 		prevStruct = &vertexAttributeDivisorProperties;
 	}
 
+	VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT gplProperties{};
+	if (m_featureControl.deviceExtensions.graphics_pipeline_library)
+	{
+		gplProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT;
+		gplProperties.pNext = prevStruct;
+		prevStruct = &gplProperties;
+	}
+
 	VkPhysicalDeviceProperties2 prop2{};
 	prop2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
 	prop2.pNext = prevStruct;
 
 	vkGetPhysicalDeviceProperties2(m_physicalDevice, &prop2);
+
+	if (m_featureControl.deviceExtensions.graphics_pipeline_library)
+	{
+		m_featureControl.deviceExtensions.graphics_pipeline_library = gplFeature.graphicsPipelineLibrary == VK_TRUE && gplProperties.graphicsPipelineLibraryFastLinking == VK_TRUE;
+	}
+	cemuLog_log(LogType::Force, "Vulkan: graphics pipeline library (fast-linked pipelines): {}", m_featureControl.deviceExtensions.graphics_pipeline_library ? "enabled" : "not available, using full pipelines");
 
 	/* Determine which subfeatures we can use */
 
@@ -783,6 +805,16 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 		vertexAttributeDivisorFeature.pNext = deviceExtensionFeatures;
 		deviceExtensionFeatures = &vertexAttributeDivisorFeature;
 		vertexAttributeDivisorFeature.vertexAttributeInstanceRateDivisor = VK_TRUE;
+	}
+
+	// enable VK_EXT_graphics_pipeline_library
+	VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gplFeature{};
+	if (m_featureControl.deviceExtensions.graphics_pipeline_library)
+	{
+		gplFeature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT;
+		gplFeature.pNext = deviceExtensionFeatures;
+		deviceExtensionFeatures = &gplFeature;
+		gplFeature.graphicsPipelineLibrary = VK_TRUE;
 	}
 
 	std::vector<const char*> used_extensions;
@@ -1371,6 +1403,11 @@ VkDeviceCreateInfo VulkanRenderer::CreateDeviceCreateInfo(const std::vector<VkDe
 		used_extensions.emplace_back(VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME);
 	if (m_featureControl.deviceExtensions.vertex_attribute_divisor)
 		used_extensions.emplace_back(VK_KHR_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
+	if (m_featureControl.deviceExtensions.graphics_pipeline_library)
+	{
+		used_extensions.emplace_back(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+		used_extensions.emplace_back(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
+	}
 	if (UseAttachmentFeedbackLoop())
 	{
 		used_extensions.emplace_back(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME);
@@ -1476,6 +1513,10 @@ bool VulkanRenderer::CheckDeviceExtensionSupport(const VkPhysicalDevice device, 
 	info.deviceExtensions.vertex_attribute_divisor = isExtensionAvailable(VK_KHR_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
 	info.deviceExtensions.attachment_feedback_loop_layout = isExtensionAvailable(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME);
 	info.deviceExtensions.attachment_feedback_loop_dynamic_state = isExtensionAvailable(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME);
+	{
+		const char* noGpl = getenv("CAFE_NO_GPL");
+		info.deviceExtensions.graphics_pipeline_library = !(noGpl && noGpl[0] == '1') && isExtensionAvailable(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) && isExtensionAvailable(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+	}
 	// dynamic rendering doesn't provide any benefits for us right now. Driver implementations are very unoptimized as of Feb 2022
 	info.deviceExtensions.present_wait = isExtensionAvailable(VK_KHR_PRESENT_WAIT_EXTENSION_NAME) && isExtensionAvailable(VK_KHR_PRESENT_ID_EXTENSION_NAME);
 

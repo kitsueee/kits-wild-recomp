@@ -471,6 +471,7 @@ private:
 			bool vertex_attribute_divisor = false; // VK_KHR_vertex_attribute_divisor (with supportsNonZeroFirstInstance, vertexAttributeInstanceRateDivisor and maxVertexAttribDivisor >= 0xFFFF)
 			bool attachment_feedback_loop_layout = false; // VK_EXT_attachment_feedback_loop_layout
 			bool attachment_feedback_loop_dynamic_state = false; // VK_EXT_attachment_feedback_loop_dynamic_state (this is forced to false if VK_EXT_attachment_feedback_loop_layout is not supported)
+			bool graphics_pipeline_library = false; // VK_EXT_graphics_pipeline_library + VK_KHR_pipeline_library (with graphicsPipelineLibraryFastLinking). Disable with CAFE_NO_GPL=1
 		}deviceExtensions;
 
 		struct
