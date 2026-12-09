@@ -53,6 +53,23 @@ The project went from nothing to the recompiled game booting and rendering into 
   - `CAFE_FORCE_UNIFORMS` re-uploads uniforms on every draw;
   - `CAFE_DUMP_SHADERS` writes decompiled shaders to `userdata/dump/shaders`.
 
+### Windows
+- The renderer branch builds and runs on Windows. On the RTX 3070 Ti it held a steady 60 fps at the title screen; the menu ran at double speed.
+- Build fixes:
+  - fetched zstd, Boost.Random and glslang now build;
+  - clang-cl AVX2 code compiles;
+  - Cemu's Windows lock class is included.
+
+### Game speed
+- BotW is tuned for 30 fps: its menu and game logic advance a fixed step per frame. Showing a frame every vsync (60 per second) ran everything at double speed.
+- Frames are now capped at 30 fps by default, as on the console. `--fps 60` gives the old behaviour, which runs too fast.
+- Running at higher frame rates and correct speed needs timing patches, as Cemu's FPS++ does. That's now on the checklist.
+- `GX2GetSwapStatus` now reports the last swap-request time for both timestamps, as in Cemu.
+
+### Noted for later (requested)
+- Frame rates up to 360 fps at correct speed.
+- Shaders without pre-built Vulkan pipelines, to avoid compile stutter.
+
 ### Known issue
 - **With no save data, the game stops before the title screen.** With a save present it continues normally; Cemu's file log shows the same file order up to that point. On a fresh console the game should create a new save, so something on that path is missing.
 - Earlier notes on this stall: the game stops loading after its startup and title packs. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. Ruled out so far:

@@ -6,7 +6,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 42 of 66 checklist items done (64%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 43 of 68 checklist items done (63%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -72,6 +72,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Vulkan backend (from Cemu)
 - [x] Window and presentation
 - [ ] Shader and pipeline cache
+- [ ] Fewer shader stutters without pre-built Vulkan pipelines (VK_EXT_shader_object, or translating all shaders ahead of time)
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct
@@ -79,8 +80,9 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 ### Step 5: Breath of the Wild specifics
 - [ ] Import existing Cemu saves
 - [ ] Boot with no existing save (a fresh save currently stops before the title screen)
+- [x] Correct game speed: frames capped at 30 fps like the console (`--fps`)
 - [ ] Timing and physics fixes
-- [ ] 60 fps option
+- [ ] High frame rates (60 up to 360 fps) at correct game speed: the game's logic is tied to its frame rate, so this needs timing patches like Cemu's FPS++
 - [ ] Crash fixes found during play
 - [ ] Performance tuning
 - [ ] Resolution scaling and display options

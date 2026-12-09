@@ -63,6 +63,8 @@ static void requestScreenshot(int index) {
     });
 }
 
+extern uint32_t g_minSwapInterval; // cemu_glue.cpp
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     int runSeconds = 0;
@@ -78,10 +80,15 @@ int main(int argc, char** argv) {
             GetConfig().overlay.drawcalls = true;
         }
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) runSeconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--fps") && i + 1 < argc) {   // 30 (default, console speed) or 60
+            int fps = atoi(argv[++i]);
+            g_minSwapInterval = fps >= 60 ? 1 : 2;
+            if (fps >= 60) log(Log::Warn, "--fps 60: BotW's game logic is tied to its frame rate, so the game runs at double speed");
+        }
         else dirs.push_back(argv[i]);
     }
     if (dirs.size() < 2) {
-        fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n", argv[0]);
+        fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--fps 30|60] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n", argv[0]);
         return 2;
     }
     const std::string base = dirs[0], update = dirs[1], dlc = dirs.size() > 2 ? dirs[2] : "";

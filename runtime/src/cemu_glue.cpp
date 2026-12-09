@@ -74,3 +74,6 @@ uint32 PPCCoreCallbackWithArgs(MPTR function, const uint32* args, uint32 count) 
     cafe::callGuest(ctx, function);
     return ctx.r[3];
 }
+
+// minimum vsyncs per flip (LatteTiming.cpp); 2 = 30 fps like the console, set by --fps
+uint32 g_minSwapInterval = 2;

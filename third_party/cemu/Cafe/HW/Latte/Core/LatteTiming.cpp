@@ -85,6 +85,11 @@ void LatteTiming_signalVsync()
 	uint32 swapInterval = 1;
 	if (LatteGPUState.sharedArea)
 		swapInterval = LatteGPUState.sharedArea->swapInterval;
+	// recomp: BotW's game logic advances a fixed step per frame and is tuned for 30 fps, so flips
+	// are limited to every g_minSwapInterval-th vsync (2 = 30 fps, the console's speed; see --fps)
+	extern uint32 g_minSwapInterval;
+	if (swapInterval < g_minSwapInterval)
+		swapInterval = g_minSwapInterval;
 
 	// flip
 	if (s_vsyncIntervalCounter >= swapInterval)

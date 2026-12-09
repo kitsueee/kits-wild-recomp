@@ -18,6 +18,7 @@
 #include <deque>
 #include <chrono>
 #include <thread>
+extern uint32 g_minSwapInterval;  // cemu_glue.cpp: minimum vsyncs per flip (--fps)
 extern std::atomic<uint32> g_drawSkipStats[8]; // VulkanRendererCore.cpp (debug)
 
 uint8* memory_base = nullptr;
@@ -184,7 +185,7 @@ void gx2Export_GX2SetContextState(PPCInterpreter_t*); void gx2Export_GX2GetConte
 // ------------------------------------------------------------------ scan buffers, swap, vsync
 namespace {
 const struct { uint32 w, h; } kTvRes[6] = {{0, 0}, {640, 480}, {854, 480}, {1280, 720}, {1280, 720}, {1920, 1080}};
-std::atomic<uint64> s_lastFlip{0}, s_lastVsync{0};
+std::atomic<uint64> s_lastFlip{0}, s_lastVsync{0}, s_lastSwapTime{0};
 uint32 s_tvBuffer = 0, s_tvBufferSize = 0, s_tvRenderMode = 0, s_tvFormat = 0;
 
 void initScanBuffer(GX2ColorBuffer* cb, uint32 width, uint32 height, uint32 format) {
@@ -272,7 +273,7 @@ namespace {
 void waitHeadlessVsync() {
     using namespace std::chrono;
     static auto next = steady_clock::now();
-    const auto period = nanoseconds(16683350);   // 59.94 Hz
+    const auto period = nanoseconds(16683350) * g_minSwapInterval;   // 59.94 Hz vsync, flips every Nth (--fps)
     next += period;
     auto now = steady_clock::now();
     if (next < now - period * 4) next = now;
@@ -298,6 +299,10 @@ static void GX2CopyColorBufferToScanBuffer(GX2ColorBuffer* colorBuffer, uint32 s
 }
 static void GX2WaitForFlip();
 static void GX2SwapScanBuffers() {
+    // like Cemu: GX2GetSwapStatus reports the CPU time of the last swap request as both the last
+    // flip and the last vsync time. BotW paces itself from these; reporting the real vsync/flip
+    // times instead made it skip its second vsync wait and run at double speed.
+    s_lastSwapTime = ppcReadTimebase();
     GX2::GX2ReserveCmdSpace(5 + 2);
     LatteGPUState.sharedArea->flipRequestCountBE = _swapEndianU32(flipRequests() + 1);
     gx2WriteGather_submitU32AsBE(pm4HeaderType3(IT_HLE_REQUEST_SWAP_BUFFERS, 1));
@@ -314,8 +319,8 @@ static void GX2SwapScanBuffers() {
 static void GX2GetSwapStatus(uint32be* swapCount, uint32be* flipCount, uint64be* lastFlip, uint64be* lastVsync) {
     if (swapCount) *swapCount = flipRequests();
     if (flipCount) *flipCount = flipExecutes();
-    if (lastFlip) *lastFlip = s_lastFlip.load();
-    if (lastVsync) *lastVsync = s_lastVsync.load();
+    if (lastFlip) *lastFlip = s_lastSwapTime.load();
+    if (lastVsync) *lastVsync = s_lastSwapTime.load();
 }
 static void GX2WaitForVsync() {
     if (!cafe::g_rendererEnabled) { waitHeadlessVsync(); return; }
