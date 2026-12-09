@@ -24,8 +24,12 @@ The project went from nothing to the recompiled game booting and rendering into 
 - On Windows and Linux, the game boots, creates its threads, loads its startup and title data, mounts the DLC, checks for saves and runs its frame loop at about 55–57 frames per second. Nothing is drawn yet.
 
 ### In progress (branch `renderer-wip`)
-- Porting Cemu's renderer (GPU core, shader decompiler, Vulkan backend): 75 of 81 files compile so far.
+- Cemu's renderer (GPU core, shader decompiler, Vulkan backend) compiles and links into the runtime. Pieces we don't use (settings UI, graphic packs, accounts, keyboard/error overlays, boot sound) are replaced by small stand-ins.
+- Dependencies are fetched at build time in the versions Cemu uses (fmt, ImGui, Vulkan headers, glm, glslang, zstd, Boost, GLFW). OpenSSL is replaced by small built-in SHA-1/SHA-256.
+- The GPU command ring (TCL) runs on host threads; GX2 command buffers are submitted to the GPU core from a pool, and each buffer is reused only after the GPU finished it.
+- Frame presentation follows Cemu: swap and scan-buffer copy commands, flip/vsync counters and events, GX2 event callbacks on their own thread.
+- The game opens a window (GLFW) and starts the GPU thread; `--headless` keeps the old no-window mode.
 
 ### Next
-- Finish compiling the renderer, link it, and connect the game's command buffers to it.
+- Test the renderer with the game and fix what breaks on the way to the first image.
 - Open a window and get the first image on screen.

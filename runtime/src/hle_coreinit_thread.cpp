@@ -98,10 +98,15 @@ uint32_t coreFromAffinity(uint32_t aff) {
 } // namespace
 
 void threadsInit(uint32_t sda, uint32_t sda2) { g_sda = sda; g_sda2 = sda2; }
+void initGuestCallContext(PPCContext& ctx, uint32_t stackTop) { initContext(ctx, stackTop, g_sda, g_sda2); }
 uint32_t currentThreadAddr() { return t_self ? t_self->addr : 0; }
 uint32_t currentCoreId() { return t_self ? t_self->core : 1; }
 
-int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize) {
+static std::shared_ptr<ThreadInfo> g_mainThread;
+bool mainThreadFinished() { if (!g_mainThread) return false; std::lock_guard<std::mutex> lk(g_mainThread->m); return g_mainThread->finished; }
+int mainThreadResult() { return g_mainThread ? int(g_mainThread->result) : 0; }
+
+int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize, bool wait) {
     auto ti = std::make_shared<ThreadInfo>();
     ti->addr = runtimeAlloc(0x6A0);
     ti->entry = entry; ti->argc = argc; ti->argv = argv;
@@ -109,7 +114,9 @@ int runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSi
     ti->stackTop = defaultHeapAlloc(stackSize, 0x20) + stackSize;
     ti->core = 1; ti->affinity = 2; ti->started = true; ti->suspendCount = 0;
     { std::lock_guard<std::mutex> lk(g_threadsMutex); g_threads[ti->addr] = ti; }
+    g_mainThread = ti;
     startHostThread(threadMain, new std::shared_ptr<ThreadInfo>(ti), HOST_STACK);
+    if (!wait) return 0;
     std::unique_lock<std::mutex> lk(ti->m);
     ti->cv.wait(lk, [&] { return ti->finished; });
     return int(ti->result);

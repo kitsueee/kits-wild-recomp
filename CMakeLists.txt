@@ -55,7 +55,9 @@ add_library(cafe_runtime OBJECT
   runtime/src/hle_coreinit_mem.cpp
   runtime/src/hle_coreinit_thread.cpp
   runtime/src/hle_gx2.cpp
-  runtime/src/hle_misc.cpp)
+  runtime/src/hle_misc.cpp
+  runtime/src/window.cpp
+  runtime/src/cemu_glue.cpp)
 target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
 set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)
 
@@ -64,14 +66,117 @@ file(GLOB CEMU_SOURCES
   third_party/cemu/Cafe/HW/Latte/LatteAddrLib/*.cpp
   third_party/cemu/Cafe/OS/libs/gx2/*.cpp)
 target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
-if(MSVC)
-  set_source_files_properties(${CEMU_SOURCES} PROPERTIES COMPILE_OPTIONS "/FICafe/HW/Latte/Core/Latte.h;-Wno-everything")
-else()
-  set_source_files_properties(${CEMU_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;Cafe/HW/Latte/Core/Latte.h;-w")
-endif()
+
 target_link_libraries(cafe_runtime PUBLIC rpxload)
 find_package(Threads REQUIRED)
 target_link_libraries(cafe_runtime PUBLIC Threads::Threads)
+
+# ---- renderer dependencies: an installed copy if found, otherwise the version Cemu uses ----
+include(FetchContent)
+set(FETCHCONTENT_QUIET OFF)
+FetchContent_Declare(fmt GIT_REPOSITORY https://github.com/fmtlib/fmt.git GIT_TAG 12.1.0 GIT_SHALLOW TRUE)
+FetchContent_Declare(vulkan_headers GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git GIT_TAG 01393c3df0e5285b54ee6527466513f9e614be94)
+FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG f65bcf481ab34cd07d3909aab1479f409fa79f2f)
+FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm.git GIT_TAG 1.0.1 GIT_SHALLOW TRUE)
+FetchContent_Declare(glslang GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git GIT_TAG 15.1.0 GIT_SHALLOW TRUE)
+FetchContent_Declare(zstd URL https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz SOURCE_SUBDIR build/cmake)
+FetchContent_Declare(boost URL https://github.com/boostorg/boost/releases/download/boost-1.86.0/boost-1.86.0-cmake.tar.xz)
+
+set(FMT_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(fmt)
+FetchContent_GetProperties(vulkan_headers)
+FetchContent_MakeAvailable(vulkan_headers)
+FetchContent_MakeAvailable(imgui)
+find_package(glm CONFIG QUIET)
+if(NOT glm_FOUND)
+  FetchContent_MakeAvailable(glm)
+endif()
+find_package(glslang CONFIG QUIET)
+if(NOT glslang_FOUND)
+  set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
+  set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
+  set(GLSLANG_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+  set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(glslang)
+endif()
+find_package(zstd CONFIG QUIET)
+if(NOT zstd_FOUND)
+  set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+  set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(zstd)
+  add_library(zstd::libzstd_static ALIAS libzstd_static)
+  target_include_directories(libzstd_static INTERFACE ${zstd_SOURCE_DIR}/lib)
+endif()
+find_package(glfw3 3.3 QUIET)
+if(NOT glfw3_FOUND)
+  FetchContent_Declare(glfw GIT_REPOSITORY https://github.com/glfw/glfw.git GIT_TAG 3.4 GIT_SHALLOW TRUE)
+  set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(glfw)
+endif()
+find_package(Boost 1.80 QUIET)
+if(NOT Boost_FOUND)
+  set(BOOST_INCLUDE_LIBRARIES container nowide algorithm predef optional static_string)
+  FetchContent_MakeAvailable(boost)
+endif()
+
+add_library(imgui_core STATIC
+  ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+target_include_directories(imgui_core PUBLIC ${imgui_SOURCE_DIR})
+
+# Cemu's renderer (MPL-2.0): GPU core, shader decompiler, Vulkan backend
+file(GLOB_RECURSE CEMU_RENDERER_SOURCES
+  third_party/cemu/Cafe/HW/Latte/Core/*.cpp
+  third_party/cemu/Cafe/HW/Latte/Common/*.cpp
+  third_party/cemu/Cafe/HW/Latte/LegacyShaderDecompiler/*.cpp
+  third_party/cemu/Cafe/HW/Latte/ShaderInfo/*.cpp
+  third_party/cemu/Cafe/HW/Latte/Transcompiler/*.cpp
+  third_party/cemu/Cafe/HW/Latte/Renderer/*.cpp
+  third_party/cemu/Cafe/HW/Latte/Renderer/Vulkan/*.cpp
+  third_party/cemu/Cafe/OS/libs/TCL/*.cpp
+  third_party/cemu/util/*.cpp
+  third_party/cemu/imgui/*.cpp
+  third_party/cemu/openssl/*.cpp
+  third_party/cemu/Cemu/FileCache/*.cpp
+  third_party/cemu/Common/cpu_features.cpp)
+list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Mac\\.cpp$|Metal|OpenGL")
+if(WIN32)
+  list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Linux\\.cpp$|Unix\\.cpp$|_unix\\.cpp$")
+  list(APPEND CEMU_RENDERER_SOURCES third_party/cemu/Common/windows/FileStream_win32.cpp)
+else()
+  list(FILTER CEMU_RENDERER_SOURCES EXCLUDE REGEX "Win\\.cpp$|_win32\\.cpp$")
+  list(APPEND CEMU_RENDERER_SOURCES third_party/cemu/Common/unix/FileStream_unix.cpp third_party/cemu/Common/unix/platform.cpp)
+endif()
+target_sources(cafe_runtime PRIVATE ${CEMU_RENDERER_SOURCES})
+set(CEMU_ALL_SOURCES ${CEMU_SOURCES} ${CEMU_RENDERER_SOURCES})
+target_include_directories(cafe_runtime PUBLIC third_party/cemu/gui/interface third_party/cemu/Cafe)
+target_compile_definitions(cafe_runtime PUBLIC ENABLE_VULKAN VK_NO_PROTOTYPES FMT_HEADER_ONLY
+  EMULATOR_VERSION_MAJOR=0 EMULATOR_VERSION_MINOR=0 EMULATOR_VERSION_PATCH=0)
+if(WIN32)
+  target_compile_definitions(cafe_runtime PUBLIC VK_USE_PLATFORM_WIN32_KHR WIN32_LEAN_AND_MEAN NOMINMAX)
+else()
+  target_compile_definitions(cafe_runtime PUBLIC VK_USE_PLATFORM_XLIB_KHR VK_USE_PLATFORM_XCB_KHR)
+endif()
+target_link_libraries(cafe_runtime PUBLIC fmt::fmt-header-only Vulkan::Headers imgui_core glm::glm zstd::libzstd_static glfw)
+if(TARGET glslang::glslang)
+  target_link_libraries(cafe_runtime PUBLIC glslang::glslang glslang::SPIRV)
+else()
+  target_link_libraries(cafe_runtime PUBLIC glslang SPIRV)
+endif()
+if(Boost_FOUND)
+  target_include_directories(cafe_runtime PUBLIC ${Boost_INCLUDE_DIRS})
+else()
+  target_link_libraries(cafe_runtime PUBLIC Boost::container Boost::nowide Boost::algorithm Boost::predef)
+endif()
+
+if(MSVC)
+  set_source_files_properties(${CEMU_ALL_SOURCES} PROPERTIES COMPILE_OPTIONS "/FICommon/precompiled.h;-Wno-everything")
+else()
+  set_source_files_properties(${CEMU_ALL_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;Common/precompiled.h;-w")
+endif()
 
 # ---- the game: only when PPC_DIR points at code generated by cafe-recomp from YOUR game files ----
 set(PPC_DIR "" CACHE PATH "Folder with generated ppc_*.cpp files (never commit these)")
@@ -92,3 +197,6 @@ if(PPC_DIR)
     target_link_options(botw PRIVATE -rdynamic)
   endif()
 endif()
+
+add_executable(runtime-linkcheck EXCLUDE_FROM_ALL tests/linkcheck/linkcheck.cpp)
+target_link_libraries(runtime-linkcheck PRIVATE cafe_runtime)
