@@ -98,6 +98,16 @@ int main(int argc, char** argv) {
         else if (opt == "--imports") importsList(m, stdout);
         else if (opt == "--relocs") relocHist(m, stdout);
         else if (opt == "--dump-code" && argc > 3) return dumpCode(m, argv[3]);
+        else if (opt == "--dump-relocs" && argc > 3) {
+            // Binary records of 4 big-endian u32: patched address, type, resolved target (S+A), symbol section index
+            std::ofstream out(argv[3], std::ios::binary);
+            auto put = [&](uint32_t v) { uint8_t b[4] = {uint8_t(v>>24),uint8_t(v>>16),uint8_t(v>>8),uint8_t(v)}; out.write((char*)b, 4); };
+            for (auto& r : m.relocations) {
+                const Symbol* s = r.symbolIndex < m.symbols.size() ? &m.symbols[r.symbolIndex] : nullptr;
+                put(r.offset); put(r.type); put((s ? s->value : 0) + uint32_t(r.addend)); put(s ? s->shndx : 0);
+            }
+            printf("wrote %zu relocations to %s\n", m.relocations.size(), argv[3]);
+        }
         else if (opt == "--report" && argc > 3) {
             FILE* o = fopen(argv[3], "w");
             if (!o) { fprintf(stderr, "cannot write %s\n", argv[3]); return 1; }

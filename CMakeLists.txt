@@ -30,3 +30,10 @@ if(Python3_FOUND)
   add_test(NAME rpx_synthetic
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_rpx.py $<TARGET_FILE:rpxinfo>)
 endif()
+
+add_library(cafe_analyse STATIC recompiler/src/analyse.cpp)
+target_include_directories(cafe_analyse PUBLIC recompiler/include)
+target_link_libraries(cafe_analyse PUBLIC rpxload)
+
+add_executable(cafe-analyse recompiler/src/analyse_main.cpp)
+target_link_libraries(cafe-analyse PRIVATE cafe_analyse)
