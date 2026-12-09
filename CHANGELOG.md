@@ -95,6 +95,15 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Debug switch `CAFE_WATCH_VS=<vertex shader hash>` logs that shader's uniforms once per frame to `watch.log`; **F8** writes a marker into that log.
 - **Booting with no save works.** A fresh folder now shows the "Press A" prompt and plays the intro. The cause was BotW's job-queue spin loop: with no save, two worker threads spun on it forever, and the spin hint above (yield while the queue is empty, as Cemu does) unblocked them. Saving a new game and loading it back is still to be verified.
 
+### Shaders: "it just works"
+- **No shader loading screen.** Cemu's "Loading cached shaders/pipelines" screen, its boot background image and its boot sound are gone. Caches load silently before the game starts. `CAFE_SHADER_LOADING_SCREEN=1` brings the screen back for debugging.
+- Planned next:
+  - pipeline-free rendering with `VK_EXT_shader_object` on GPUs that support it, with a quiet pipeline fallback elsewhere;
+  - translating the game's shaders ahead of time from the user's own game files.
+
+### Lighting (first room)
+- Compared with Cemu, the pool's glow is yellow instead of cyan (red and blue swapped on some surfaces) and the room's teal haze is missing. Renderer settings and readback rules match Cemu. Next: an F9 capture during the cutscene.
+
 ### Parked: grass and trees
 - Vegetation still glitches in gameplay: blades and branches stretch towards the sky and move erratically.
 - What's known:

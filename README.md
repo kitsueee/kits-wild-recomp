@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 46 of 71 checklist items done (65%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 49 of 72 checklist items done (68%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -54,7 +54,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] zlib (forwarded to the real zlib)
 - [x] Crash reports with the guest call stack (Linux)
 - [x] Clean timed exit with call statistics (`--seconds N`)
-- [ ] Crash reports with the guest call stack (Windows)
+- [x] Crash reports with the guest call stack (Windows and Linux)
 - [ ] Thread priority and core scheduling accuracy
 - [ ] Audio output (`snd_core`/AX voice mixing): currently silent
 - [ ] Movie playback (`h264`)
@@ -69,11 +69,12 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Compatibility layer so Cemu's library code runs unmodified
 - [x] Command buffers and display lists in guest memory
 - [x] Scan buffers, swap, vsync pacing, fences, queries
-- [ ] Port Cemu's Latte GPU core: command processor, texture cache, draw handling (in progress)
+- [x] Port Cemu's Latte GPU core: command processor, texture cache, draw handling
 - [x] Shader decompiler (Latte shaders to GLSL / SPIR-V, from Cemu)
 - [x] Vulkan backend (from Cemu)
 - [x] Window and presentation
 - [ ] Shader and pipeline cache
+- [x] No shader loading screen (caches load silently)
 - [ ] Fewer shader stutters without pre-built Vulkan pipelines (VK_EXT_shader_object, or translating all shaders ahead of time)
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)

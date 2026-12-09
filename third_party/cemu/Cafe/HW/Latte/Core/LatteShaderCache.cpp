@@ -73,6 +73,7 @@ FileCache* s_shaderCacheGeneric = nullptr;	// contains hardware and version inde
 
 bool LatteShaderCache_readSeparableShader(uint8* shaderInfoData, sint32 shaderInfoSize);
 void LatteShaderCache_LoadPipelineCache(uint64 cacheTitleId);
+bool LatteShaderCache_isSilent();
 bool LatteShaderCache_updatePipelineLoadingProgress();
 void LatteShaderCache_ShowProgress(const std::function <bool(void)>& loadUpdateFunc, bool isPipelines);
 
@@ -350,6 +351,13 @@ void LatteShaderCache_drawBackgroundImage(ImTextureID texture, int width, int he
 	ImGui::PopStyleVar(2);
 }
 
+// recomp: the game starts without Cemu's shader/pipeline loading screen; CAFE_SHADER_LOADING_SCREEN=1 shows it
+bool LatteShaderCache_isSilent()
+{
+	static const bool s_showScreen = getenv("CAFE_SHADER_LOADING_SCREEN") != nullptr;
+	return !s_showScreen;
+}
+
 void LatteShaderCache_Load()
 {
 	shaderCacheScreenStats.compiledShaderCount = 0;
@@ -451,11 +459,13 @@ void LatteShaderCache_Load()
 		}
 	};
 
-	loadBackgroundTexture(true, g_shaderCacheLoaderState.textureTVId);
-	loadBackgroundTexture(false, g_shaderCacheLoaderState.textureDRCId);
-
-	if(GetConfig().play_boot_sound)
-		g_bootSndPlayer.StartSound();
+	if (!LatteShaderCache_isSilent())
+	{
+		loadBackgroundTexture(true, g_shaderCacheLoaderState.textureTVId);
+		loadBackgroundTexture(false, g_shaderCacheLoaderState.textureDRCId);
+		if(GetConfig().play_boot_sound)
+			g_bootSndPlayer.StartSound();
+	}
 
 	sint32 numLoadedShaders = 0;
 	uint32 loadIndex = 0;
@@ -506,27 +516,30 @@ void LatteShaderCache_Load()
 #endif
 
 
-	g_renderer->BeginFrame(true);
-	if (g_renderer->ImguiBegin(true))
+	if (!LatteShaderCache_isSilent())
 	{
-		LatteShaderCache_drawBackgroundImage(g_shaderCacheLoaderState.textureTVId, 1280, 720);
-		g_renderer->ImguiEnd();
+		g_renderer->BeginFrame(true);
+		if (g_renderer->ImguiBegin(true))
+		{
+			LatteShaderCache_drawBackgroundImage(g_shaderCacheLoaderState.textureTVId, 1280, 720);
+			g_renderer->ImguiEnd();
+		}
+		g_renderer->BeginFrame(false);
+		if (g_renderer->ImguiBegin(false))
+		{
+			LatteShaderCache_drawBackgroundImage(g_shaderCacheLoaderState.textureDRCId, 854, 480);
+			g_renderer->ImguiEnd();
+		}
+		g_renderer->SwapBuffers(true, true);
 	}
-	g_renderer->BeginFrame(false);
-	if (g_renderer->ImguiBegin(false))
-	{
-		LatteShaderCache_drawBackgroundImage(g_shaderCacheLoaderState.textureDRCId, 854, 480);
-		g_renderer->ImguiEnd();
-	}
-
-	g_renderer->SwapBuffers(true, true);
 
 	if (g_shaderCacheLoaderState.textureTVId)
 		g_renderer->DeleteTexture(g_shaderCacheLoaderState.textureTVId);
 	if (g_shaderCacheLoaderState.textureDRCId)
 		g_renderer->DeleteTexture(g_shaderCacheLoaderState.textureDRCId);
 
-	g_bootSndPlayer.FadeOutSound();
+	if (!LatteShaderCache_isSilent())
+		g_bootSndPlayer.FadeOutSound();
 
 	if(Latte_GetStopSignal())
 		LatteThread_Exit();
@@ -534,6 +547,12 @@ void LatteShaderCache_Load()
 
 void LatteShaderCache_ShowProgress(const std::function <bool(void)>& loadUpdateFunc, bool isPipelines)
 {
+	// recomp: load caches without Cemu's loading screen unless CAFE_SHADER_LOADING_SCREEN=1
+	if (LatteShaderCache_isSilent())
+	{
+		while (!Latte_GetStopSignal() && loadUpdateFunc()) std::this_thread::yield();
+		return;
+	}
 	const auto kPopupFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;
 	const auto textColor = 0xFF888888;
 
