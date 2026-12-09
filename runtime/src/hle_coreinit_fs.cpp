@@ -42,9 +42,10 @@ static bool resolve(std::string path, std::string& host, bool forWrite) {
         return false;
     }
     if (path.rfind("/vol/aoc", 0) == 0) {
-        auto slash = path.find('/', 5);
-        std::string rel = slash == std::string::npos ? "" : path.substr(path.find('/', slash + 1) == std::string::npos ? path.size() : path.find('/', slash + 1));
+        // "/vol/aoc<titleid>/..." -> DLC content folder
         if (g_aocRoot.empty()) return false;
+        auto slash = path.find('/', 5);
+        std::string rel = slash == std::string::npos ? "" : path.substr(slash);
         return resolveIn(g_aocRoot, rel, host, !forWrite);
     }
     if (path.rfind("/vol/save", 0) == 0) {
@@ -55,6 +56,7 @@ static bool resolve(std::string path, std::string& host, bool forWrite) {
     return false;
 }
 bool fsResolve(const std::string& p, std::string& h) { return resolve(p, h, false); }
+bool fsHasDlc() { return !g_aocRoot.empty() && std::filesystem::exists(g_aocRoot); }
 
 } // namespace cafe
 

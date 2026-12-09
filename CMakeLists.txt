@@ -53,8 +53,22 @@ add_library(cafe_runtime OBJECT
   runtime/src/hle_coreinit_basic.cpp
   runtime/src/hle_coreinit_fs.cpp
   runtime/src/hle_coreinit_mem.cpp
-  runtime/src/hle_coreinit_thread.cpp)
-target_include_directories(cafe_runtime PUBLIC runtime/include)
+  runtime/src/hle_coreinit_thread.cpp
+  runtime/src/hle_gx2.cpp
+  runtime/src/hle_misc.cpp)
+target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
+set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)
+
+# Code taken from Cemu (MPL-2.0, see third_party/cemu/LICENSE.txt)
+file(GLOB CEMU_SOURCES
+  third_party/cemu/Cafe/HW/Latte/LatteAddrLib/*.cpp
+  third_party/cemu/Cafe/OS/libs/gx2/*.cpp)
+target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
+if(MSVC)
+  set_source_files_properties(${CEMU_SOURCES} PROPERTIES COMPILE_OPTIONS "/FICafe/HW/Latte/Core/Latte.h;-Wno-everything")
+else()
+  set_source_files_properties(${CEMU_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;Cafe/HW/Latte/Core/Latte.h;-w")
+endif()
 target_link_libraries(cafe_runtime PUBLIC rpxload)
 find_package(Threads REQUIRED)
 target_link_libraries(cafe_runtime PUBLIC Threads::Threads)

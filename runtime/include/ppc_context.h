@@ -41,7 +41,7 @@ struct PPCXER { uint8_t so, ov, ca; uint8_t count; };
 struct PPCFPR { double ps0, ps1; };
 
 struct PPCContext {
-    uint32_t r[32];
+    union { uint32_t r[32]; uint32_t gpr[32]; };   // gpr: name used by code ported from Cemu
     PPCFPR f[32];
     PPCCRField cr[8];
     PPCXER xer;

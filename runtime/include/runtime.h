@@ -98,5 +98,8 @@ void startHostThread(void (*fn)(void*), void* arg, size_t stackBytes);
 // ---- title files (base game + update + DLC layered) ----
 void fsSetTitleRoots(const std::vector<std::string>& contentRootsLowToHigh, const std::string& aocRoot);
 bool fsResolve(const std::string& guestPath, std::string& hostPath);   // "/vol/content/..." -> host file
+bool fsHasDlc();
+// Call a registered HLE function by name with the current register contents (used for forwarding).
+void hleForward(PPCContext& ctx, const char* lib, const char* name);
 
 } // namespace cafe

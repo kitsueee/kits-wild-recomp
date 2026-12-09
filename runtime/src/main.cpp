@@ -1,6 +1,7 @@
 // Entry point: botw <base-title-dir> <update-title-dir> [dlc-title-dir] [--trace-hle]
 // Each title dir is the folder containing code/, content/ and meta/ (e.g. Cemu's mlc01/usr/title/00050000/101c9400).
 #include "runtime.h"
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -12,6 +13,7 @@ void buildFunctionTable(uint32_t textStart, uint32_t textEnd);
 void resolveImports();
 void installCrashHandler();
 void dumpImportStats();
+void gx2RuntimeInit();
 }
 
 using namespace cafe;
@@ -31,7 +33,11 @@ int main(int argc, char** argv) {
     std::string rpx = (fs::path(update) / "code" / "U-King.rpx").string();
     if (!fs::exists(rpx)) { log(Log::Error, "not found: %s", rpx.c_str()); return 1; }
 
+    // Ctrl+C prints the OS call summary before exiting
+    std::signal(SIGINT, [](int) { dumpImportStats(); std::_Exit(130); });
+    std::signal(SIGTERM, [](int) { dumpImportStats(); std::_Exit(143); });
     if (!memoryInit()) return 1;
+    gx2RuntimeInit();
     installCrashHandler();
     fsSetTitleRoots({(fs::path(base) / "content").string(), (fs::path(update) / "content").string()},
                     dlc.empty() ? "" : (fs::path(dlc) / "content").string());
