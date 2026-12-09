@@ -1003,6 +1003,12 @@ void LatteRenderTarget_itHLECopyColorBufferToScanBuffer(MPTR colorBufferPtr, uin
 {
 	cemu_assert_debug(colorBufferSliceIndex == 0); // todo - support for non-zero slice
 	LatteTextureView* texView = LatteTC_GetTextureSliceViewOrTryCreate(colorBufferPtr, MPTR_NULL, (Latte::E_GX2SURFFMT)colorBufferFormat, colorBufferTilemode, colorBufferWidth, colorBufferHeight, 1, colorBufferPitch, colorBufferSwizzle, 0, 0, true);
+	if (getenv("CAFE_SHADER_DEBUG"))
+	{
+		static int c = 0;
+		if (c++ < 12)
+			fprintf(stderr, "[scan] cb %08x %ux%u fmt %03x pitch %u tm %u swz %08x target %u -> view %p\n", colorBufferPtr, colorBufferWidth, colorBufferHeight, colorBufferFormat, colorBufferPitch, (uint32)colorBufferTilemode, colorBufferSwizzle, renderTarget, (void*)texView);
+	}
 	if (!texView)
 	{
 		return;

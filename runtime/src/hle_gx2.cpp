@@ -18,6 +18,7 @@
 #include <deque>
 #include <chrono>
 #include <thread>
+extern std::atomic<uint32> g_drawSkipStats[8]; // VulkanRendererCore.cpp (debug)
 
 uint8* memory_base = nullptr;
 
@@ -449,6 +450,21 @@ struct Gx2Registration {
 }
 
 namespace cafe {
+std::string gpuStatusLine() {
+    char buf[256];
+    std::lock_guard<std::mutex> lk(s_eventMutex);
+    snprintf(buf, sizeof buf, "flips requested %u, executed %u; GPU vsync events %llu, flip events %llu; submitted %llu words",
+             flipRequests(), flipExecutes(), (unsigned long long)s_vsyncCount, (unsigned long long)s_flipEventCount,
+             (unsigned long long)g_gx2SubmittedWords.load());
+    std::string out = buf;
+    if (g_rendererEnabled) {
+        snprintf(buf, sizeof buf, "; draws entered %u, skipped: shader err %u, bad RT %u, no RT %u, raster off %u, null pipeline %u/%u",
+                 g_drawSkipStats[4].load(), g_drawSkipStats[0].load(), g_drawSkipStats[1].load(), g_drawSkipStats[2].load(),
+                 g_drawSkipStats[3].load(), g_drawSkipStats[5].load(), g_drawSkipStats[6].load());
+        out += buf;
+    }
+    return out;
+}
 void gx2RuntimeInit() {
     memory_base = g_base;
     // the shared area must exist before GX2Init for headless runs and early swap queries

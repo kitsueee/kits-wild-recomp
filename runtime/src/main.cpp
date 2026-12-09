@@ -4,7 +4,10 @@
 #include "runtime.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
 #include "Cafe/OS/libs/TCL/TCL.h"
+#include "config/CemuConfig.h"
+#include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #include <chrono>
 #include <cstdlib>
 #include <thread>
@@ -20,23 +23,64 @@ void resolveImports();
 void installCrashHandler();
 void dumpImportStats();
 void gx2RuntimeInit();
+std::string gpuStatusLine();
 }
 namespace TCL { void TCLInit(); }
 
 using namespace cafe;
 namespace fs = std::filesystem;
 
+// 24-bit BMP from top-down RGB rows
+static void writeBmp(const fs::path& path, const std::vector<uint8>& rgb, int w, int h) {
+    uint32_t rowSize = (uint32_t(w) * 3 + 3) & ~3u, dataSize = rowSize * uint32_t(h);
+    uint8_t hdr[54] = {'B', 'M'};
+    auto put32 = [&](int o, uint32_t v) { for (int i = 0; i < 4; i++) hdr[o + i] = uint8_t(v >> (8 * i)); };
+    put32(2, 54 + dataSize); put32(10, 54); put32(14, 40); put32(18, uint32_t(w)); put32(22, uint32_t(h));
+    hdr[26] = 1; hdr[28] = 24; put32(34, dataSize);
+    FILE* f = fopen(path.string().c_str(), "wb");
+    if (!f) return;
+    fwrite(hdr, 1, 54, f);
+    std::vector<uint8_t> row(rowSize, 0);
+    for (int y = h - 1; y >= 0; y--) {
+        const uint8_t* src = &rgb[size_t(y) * w * 3];
+        for (int x = 0; x < w; x++) { row[x * 3] = src[x * 3 + 2]; row[x * 3 + 1] = src[x * 3 + 1]; row[x * 3 + 2] = src[x * 3]; }
+        fwrite(row.data(), 1, rowSize, f);
+    }
+    fclose(f);
+}
+
+static void requestScreenshot(int index) {
+    if (!g_renderer) return;
+    g_renderer->RequestScreenshot([index](const std::vector<uint8>& rgb, int w, int h, bool mainWindow) -> std::optional<std::string> {
+        if (!mainWindow) return std::nullopt;
+        fs::create_directories("screenshots");
+        char name[64];
+        snprintf(name, sizeof name, "screenshots/frame_%04d.bmp", index);
+        writeBmp(name, rgb, w, h);
+        log(Log::Info, "saved %s (%dx%d)", name, w, h);
+        return std::nullopt;
+    });
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     int runSeconds = 0;
+    int screenshotEvery = 0;   // seconds; 0 = off
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--trace-hle")) g_traceHle = true;
         else if (!strcmp(argv[i], "--headless")) g_rendererEnabled = false;
+        else if (!strcmp(argv[i], "--screenshots") && i + 1 < argc) screenshotEvery = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--sync-shaders")) GetConfig().async_compile = false;   // never skip draws while shaders compile
+        else if (!strcmp(argv[i], "--overlay")) {   // Cemu's FPS / draw call overlay, top left
+            GetConfig().overlay.position = ScreenPosition::kTopLeft;
+            GetConfig().overlay.fps = true;
+            GetConfig().overlay.drawcalls = true;
+        }
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) runSeconds = atoi(argv[++i]);
         else dirs.push_back(argv[i]);
     }
     if (dirs.size() < 2) {
-        fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--headless] [--trace-hle]\n", argv[0]);
+        fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n", argv[0]);
         return 2;
     }
     const std::string base = dirs[0], update = dirs[1], dlc = dirs.size() > 2 ? dirs[2] : "";
@@ -49,6 +93,7 @@ int main(int argc, char** argv) {
             std::this_thread::sleep_for(std::chrono::seconds(runSeconds));
             log(Log::Info, "--seconds %d reached, stopping", runSeconds);
             dumpImportStats();
+            dumpGuestThreads();
             std::fflush(stderr);
             std::_Exit(0);
         }).detach();
@@ -77,7 +122,14 @@ int main(int argc, char** argv) {
     if (g_rendererEnabled) {
         // window + Vulkan renderer + Cemu's GPU thread, which waits for the game's GX2Init
         if (!windowCreate(1280, 720, "kits-wild-recomp")) return 1;
-        g_renderer = std::make_unique<VulkanRenderer>();
+        if (!InitializeGlobalVulkan()) { log(Log::Error, "Vulkan is not available (no Vulkan driver found)"); return 1; }
+        try {
+            g_renderer = std::make_unique<VulkanRenderer>();
+            VulkanRenderer::GetInstance()->InitializeSurface({1280, 720}, true);
+        } catch (const std::exception& e) {
+            log(Log::Error, "could not initialise the Vulkan renderer: %s", e.what());
+            return 1;
+        }
         Latte_Start();
     }
 
@@ -85,8 +137,23 @@ int main(int argc, char** argv) {
     int rc;
     if (g_rendererEnabled) {
         runMainThread(exe.entry, 1, argvArr, exe.stackSize, false);
+        auto lastStatus = std::chrono::steady_clock::now();
+        auto lastShot = lastStatus;
+        int shotIndex = 0;
         while (!mainThreadFinished()) {
             if (!windowPump()) { log(Log::Info, "window closed"); dumpImportStats(); std::_Exit(0); }
+            if (std::chrono::steady_clock::now() - lastStatus > std::chrono::seconds(5)) {
+                lastStatus = std::chrono::steady_clock::now();
+                log(Log::Info, "status: %s", gpuStatusLine().c_str());
+                auto& pm = performanceMonitor;
+                uint32 prevCycle = (pm.cycleIndex + PERFORMANCE_MONITOR_TRACK_CYCLES - 1) % PERFORMANCE_MONITOR_TRACK_CYCLES;
+                log(Log::Info, "gpu: %u frames, %u draws in the last second; shaders compiled VS %u PS %u GS %u",
+                    pm.cycle[prevCycle].frameCounter, pm.cycle[prevCycle].drawCallCounter, pm.numCompiledVS, pm.numCompiledPS, pm.numCompiledGS);
+            }
+            if (screenshotEvery > 0 && std::chrono::steady_clock::now() - lastShot > std::chrono::seconds(screenshotEvery)) {
+                lastShot = std::chrono::steady_clock::now();
+                requestScreenshot(shotIndex++);
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         rc = mainThreadResult();

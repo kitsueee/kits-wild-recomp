@@ -271,7 +271,9 @@ static void segv(int, siginfo_t* si, void* uc) {
     void* frames[48];
     int n = backtrace(frames, 48);
     char** names = backtrace_symbols(frames, n);
-    for (int i = 0; i < n && names; i++) if (strstr(names[i], "sub_") || strstr(names[i], "hle_")) log(Log::Error, "  at %s", names[i]);
+    bool guestOnly = uintptr_t(si->si_addr) - uintptr_t(g_base) < 0x100000000ull;
+    for (int i = 0; i < n && names; i++)
+        if (!guestOnly || strstr(names[i], "sub_") || strstr(names[i], "hle_")) log(Log::Error, "  at %s", names[i]);
     _exit(3);
 }
 void installCrashHandler() {

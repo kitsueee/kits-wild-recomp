@@ -16,6 +16,10 @@
 #include "Cafe/GameProfile/GameProfile.h"
 #include "util/helpers/helpers.h"
 
+#include <atomic>
+#include <set>
+std::atomic<uint32> g_drawSkipStats[8]; // debug: 0 shader error, 1 bad RT, 2 no RT, 4 entered
+
 extern bool hasValidFramebufferAttached;
 
 // includes only states that may change during minimal drawcalls
@@ -1439,10 +1443,12 @@ void VulkanRenderer::draw_beginSequence()
 	bool streamoutEnable = LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0;
 
 	// update shader state
+	g_drawSkipStats[4]++;
 	LatteSHRC_UpdateActiveShaders();
 
 	if (LatteGPUState.activeShaderHasError)
 	{
+		g_drawSkipStats[0]++;
 		cemuLog_logDebugOnce(LogType::Force, "Skipping drawcalls due to shader error");
 		m_state.drawSequenceSkip = true;
 		return;
@@ -1455,6 +1461,7 @@ void VulkanRenderer::draw_beginSequence()
 		LatteGPUState.repeatTextureInitialization = false;
 		if (!LatteMRT::UpdateCurrentFBO())
 		{
+			g_drawSkipStats[1]++;
 			debug_printf("Rendertarget invalid\n");
 			m_state.drawSequenceSkip = true;
 			return; // no render target
@@ -1462,6 +1469,7 @@ void VulkanRenderer::draw_beginSequence()
 
 		if (!hasValidFramebufferAttached && !streamoutEnable)
 		{
+			g_drawSkipStats[2]++;
 			debug_printf("Drawcall with no color buffer or depth buffer attached\n");
 			m_state.drawSequenceSkip = true;
 			return; // no render target
@@ -1473,6 +1481,18 @@ void VulkanRenderer::draw_beginSequence()
 
 	// apply render target
 	LatteMRT::ApplyCurrentState();
+
+	if (getenv("CAFE_SHADER_DEBUG"))
+	{
+		static std::set<uint64> s_seen;
+		const uint32* r = LatteGPUState.contextRegister;
+		uint64 key = ((uint64)r[mmCB_COLOR0_BASE] << 32) ^ ((uint64)r[mmSQ_PGM_START_PS] << 8) ^ r[Latte::REGADDR::CB_TARGET_MASK] ^ ((uint64)r[mmDB_DEPTH_BASE] << 20);
+		if (s_seen.size() < 60 && s_seen.insert(key).second)
+			fprintf(stderr, "[draw] cb0 %08x mask %08x ctl %08x depth %08x vs %08x ps %08x prim %u blend0 %08x vport %f/%f %f/%f\n",
+				r[mmCB_COLOR0_BASE] << 8, r[Latte::REGADDR::CB_TARGET_MASK], r[Latte::REGADDR::CB_COLOR_CONTROL], r[mmDB_DEPTH_BASE] << 8,
+				r[mmSQ_PGM_START_VS] << 8, r[mmSQ_PGM_START_PS] << 8, r[mmVGT_PRIMITIVE_TYPE], r[Latte::REGADDR::CB_BLEND0_CONTROL],
+				*(float*)&r[Latte::REGADDR::PA_CL_VPORT_XSCALE], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_XOFFSET], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_YSCALE], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_YOFFSET]);
+	}
 
 	// viewport and scissor box
 	LatteRenderTarget_updateViewport();
@@ -1487,7 +1507,10 @@ void VulkanRenderer::draw_beginSequence()
 		rasterizerEnable = true;
 
 	if (rasterizerEnable == false && streamoutEnable == false)
+	{
+		g_drawSkipStats[3]++;
 		m_state.drawSequenceSkip = true;
+	}
 }
 
 // draw is skipped if true is returned. count, indexDataMPTR and indexType may be modified
@@ -1595,6 +1618,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	if (vkObjPipeline->GetPipeline() == VK_NULL_HANDLE)
 	{
 		// invalid/uninitialized pipeline
+		g_drawSkipStats[5]++;
 		m_state.activeVertexDS = nullptr;
 		m_state.drawSequenceSkip = true;
 		return;
@@ -1767,6 +1791,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	if (vkObjPipeline->GetPipeline() == VK_NULL_HANDLE)
 	{
 		// invalid/uninitialized pipeline
+		g_drawSkipStats[6]++;
 		m_state.drawSequenceSkip = true;
 		return;
 	}

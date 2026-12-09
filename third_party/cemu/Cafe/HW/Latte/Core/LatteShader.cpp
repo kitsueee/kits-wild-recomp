@@ -1189,6 +1189,7 @@ void LatteSHRC_UpdateActiveShaders()
 		if (vsProgramAddr == 0 || vsProgramSize == 0)
 		{
 			// todo - we dont really need to handle this since invalid shader states get baked into the lookup cache anyway
+			if (getenv("CAFE_SHADER_DEBUG")) { static int c=0; if (c++ < 10) fprintf(stderr, "[shrc] no vertex shader program set (VS %08x/%u)\n", vsProgramAddr, vsProgramSize); }
 			debug_printf("No vertex shader program set\n");
 			LatteGPUState.activeShaderHasError = true;
 			return;
@@ -1288,6 +1289,17 @@ void LatteSHRC_UpdateActiveShaders()
 	if (vertexShader)
 		shaderError |= vertexShader->hasError;
 	LatteDecompilerShader* pixelShader = LatteSHRC_GetOrCreatePixelShader((uint8*)memory_getPointerFromPhysicalOffset(psProgramAddr), psProgramSize, geometryShaderUsed);
+	{
+		static int s_dbgCount = 0;
+		if (getenv("CAFE_SHADER_DEBUG") && s_dbgCount < 40)
+		{
+			s_dbgCount++;
+			fprintf(stderr, "[shrc] fs %08x/%u vs %08x/%u ps %08x/%u gs %d -> fetch %p vs %p(err %d) ps %p(err %d) stateErr %d\n",
+				fsProgramAddr, fsProgramSize, vsProgramAddr, vsProgramSize, psProgramAddr, psProgramSize, (int)geometryShaderUsed,
+				(void*)fetchShader, (void*)vertexShader, vertexShader ? (int)vertexShader->hasError : -1,
+				(void*)pixelShader, pixelShader ? (int)pixelShader->hasError : -1, (int)LatteGPUState.activeShaderHasError);
+		}
+	}
 	if (pixelShader)
 		shaderError |= pixelShader->hasError;
 	LatteDecompilerShader* geometryShader = LatteSHRC_GetOrCreateGeometryShader(geometryShaderUsed, (uint8*)memory_getPointerFromPhysicalOffset(gsProgramAddr), gsProgramSize, (uint8*)memory_getPointerFromPhysicalOffset(copyProgramAddr), copyProgramSize, vertexShader);

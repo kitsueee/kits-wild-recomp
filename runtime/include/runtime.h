@@ -1,5 +1,6 @@
 // Native runtime for recompiled Cafe OS (Wii U) executables.
 #pragma once
+#include <functional>
 #include "ppc_context.h"
 #include <cstdarg>
 #include <cstdint>
@@ -92,6 +93,8 @@ void threadsInit(uint32_t sda, uint32_t sda2);
 // Run the game's entry point on a new main thread (core 1) and wait for it.
 int  runMainThread(uint32_t entry, uint32_t argc, uint32_t argv, uint32_t stackSize, bool wait = true);
 bool mainThreadFinished();
+void dumpGuestThreads();
+void startGuestServiceThread(uint32_t core, std::function<void(PPCContext&, uint32_t)> body);
 int  mainThreadResult();
 // window (window.cpp)
 bool windowCreate(int width, int height, const char* title);
