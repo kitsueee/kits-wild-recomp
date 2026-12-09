@@ -53,6 +53,27 @@ uint32 _quickStochasticHash(void* texData, uint32 memRange, bool is16ByteFormat)
 	return (uint32)hashVal ^ (uint32)(hashVal >> 32);
 }
 
+#if BOOST_OS_WINDOWS
+// AVX2 part of the large-texture hash, split out so only this function is compiled for AVX2
+// (clang-cl, unlike MSVC, refuses AVX2 intrinsics in a function without the target attribute).
+// Called only when g_CPUFeatures.x86.avx2 is set.
+ATTRIBUTE_AVX2 static uint32 _LatteTexture_HashLargeAVX2(const uint32* texDataU32, uint32 memRange)
+{
+	__m256i h256 = _mm256_setzero_si256();
+	const __m256i* readPtr = (const __m256i*)texDataU32;
+	memRange /= (288);
+	while (memRange--)
+	{
+		__m256i temp = _mm256_load_si256(readPtr);
+		readPtr += (288 / 32);
+		h256 = _mm256_xor_si256(h256, temp);
+	}
+	alignas(32) uint32 lanes[8];
+	_mm256_store_si256((__m256i*)lanes, h256);
+	return lanes[0] + lanes[1] + lanes[2] + lanes[3] + lanes[4] + lanes[5] + lanes[6] + lanes[7];
+}
+#endif
+
 uint32 LatteTexture_CalculateTextureDataHash(LatteTexture* hostTexture)
 {
 	if( hostTexture->texDataPtrHigh == hostTexture->texDataPtrLow )
@@ -168,20 +189,7 @@ uint32 LatteTexture_CalculateTextureDataHash(LatteTexture* hostTexture)
 #if BOOST_OS_WINDOWS
 			if (g_CPUFeatures.x86.avx2)
 			{
-				__m256i h256 = { 0 };
-				__m256i* readPtr = (__m256i*)texDataU32;
-				memRange /= (288);
-				while (memRange--)
-				{
-					__m256i temp = _mm256_load_si256(readPtr);
-					readPtr += (288 / 32);
-					h256 = _mm256_xor_si256(h256, temp);
-				}
-#ifdef __clang__
-				hashVal = h256[0] + h256[1] + h256[2] + h256[3] + h256[4] + h256[5] + h256[6] + h256[7];
-#else
-				hashVal = h256.m256i_u32[0] + h256.m256i_u32[1] + h256.m256i_u32[2] + h256.m256i_u32[3] + h256.m256i_u32[4] + h256.m256i_u32[5] + h256.m256i_u32[6] + h256.m256i_u32[7];
-#endif
+				hashVal = _LatteTexture_HashLargeAVX2(texDataU32, memRange);
 			}
 #else
 			if( false ) {}
