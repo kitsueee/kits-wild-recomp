@@ -193,6 +193,11 @@ The project went from nothing to the recompiled game booting and rendering into 
    - Mouse movement is written straight into the camera's yaw/pitch, as code inserted at recompile time in the game's camera update. This applies to the normal camera and to bow/scope aiming.
    - The game's stick acceleration and camera easing are skipped for mouse movement, so there's no smoothing or lag.
    - First step: trace the right stick from VPADRead to the code that rotates the camera.
+   - **Step 1 done (probe):** with the right stick held at marker values, the X/Y pair shows up together in 6 places:
+     - `10A64370` and `10A64F54`, likely the VPADStatus buffers the game passes to VPADRead;
+     - `3E5BDB8C`, plus `41C085A0`, `41C08D48` and `41C09CEC` (3 copies 0x7A8 / 0xFA4 apart), likely the game's controller objects at different processing stages.
+     X alone appears in about 16 more places (derived values, not the raw stick).
+   - **Next:** a read watchpoint on those addresses, done by marking the guest page no-access and logging the faulting guest function and call stack. That identifies the functions that read the stick, and the camera code among them.
    - Settings: on/off, sensitivity as degrees per count or cm per 360 at your mouse DPI, separate aiming sensitivity, invert. The cursor is captured while playing.
 
 ### Next
