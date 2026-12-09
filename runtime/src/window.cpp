@@ -28,6 +28,7 @@ void updateSizes();
 std::atomic<float> g_mouseX{-1}, g_mouseY{-1}, g_wheel{0};
 std::atomic<bool> g_mouseL{false}, g_mouseR{false};
 bool g_isFullscreen = false;
+std::atomic<bool> g_focused{true};
 int g_windowedX = 100, g_windowedY = 100, g_windowedW = 1280, g_windowedH = 720;
 
 void setFullscreen(bool on) {
@@ -95,7 +96,7 @@ bool windowCreate(int width, int height, const char* title) {
     g_info.is_fullscreen = false;
     updateSizes();
     glfwSetFramebufferSizeCallback(g_window, [](GLFWwindow*, int, int) { updateSizes(); });
-    glfwSetWindowFocusCallback(g_window, [](GLFWwindow*, int focused) { g_info.app_active = focused != 0; });
+    glfwSetWindowFocusCallback(g_window, [](GLFWwindow*, int focused) { g_info.app_active = focused != 0; g_focused = focused != 0; });
     glfwSetKeyCallback(g_window, [](GLFWwindow*, int key, int, int action, int) {
         if (action == GLFW_REPEAT) return;
         g_info.set_keystate(uint32(key), action == GLFW_PRESS);
@@ -215,7 +216,9 @@ void samplePad() {
 }
 }
 
-bool windowIsFocused() { return g_window && glfwGetWindowAttrib(g_window, GLFW_FOCUSED) != 0; }
+// Updated by the focus callback on the window's thread: asking Windows from another thread (the audio
+// thread) always reports "not focused", which muted all sound.
+bool windowIsFocused() { return g_focused.load(); }
 
 MouseState windowGetMouse() {
     MouseState m;

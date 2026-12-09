@@ -110,6 +110,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Before, sound calls were silent stand-ins.
 - The 3 ms audio frame runs on a runtime thread that gives the game's callbacks their own guest context. It runs a little ahead whenever the sound device is low on data.
 - Output on Windows goes through XAudio2 at 48 kHz, in stereo, 5.1 or mono. Elsewhere, the audio is mixed but not played.
+- Fixed: the first build was silent. "Mute in background" asked Windows for the window's focus from the audio thread, and Windows always answers "not focused" to other threads. Focus now comes from the window's focus events.
 - **Audio settings** (Settings > Audio): volume, mute, mute while the window is in the background (on by default), and speaker setup (after a restart). Saved under `[audio]` in `settings.ini`.
 
 ### Resolution up to 4K
