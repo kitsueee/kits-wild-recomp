@@ -1,25 +1,129 @@
-# botw-recomp
+# kits-wild-recomp
 
-Static recompilation of the Wii U version of *The Legend of Zelda: Breath of the Wild* to a native PC program.
+A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath of the Wild* into a native PC program. The game's PowerPC code is translated ahead of time into C++ and compiled for x86-64; Cafe OS (the Wii U operating system) is reimplemented on the host, reusing parts of [Cemu](https://github.com/cemu-project/Cemu).
 
-**You must supply your own dumped copy of the game.** This repository contains no game code or assets and will never help obtain them.
+**You must supply your own dumped copy of the game** (base game + update, DLC optional). This repository contains no game code, no game assets and no generated code, and will not help obtain them.
+
+## Status
+
+**Progress: 36 of 65 checklist items done (55%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
+
+Current state: the recompiled game boots, creates its threads, loads its data files, mounts the DLC, checks for saves and runs its frame loop at about 55–57 presented frames per second. Graphics commands are recorded but not yet drawn, so no window appears. The Cemu renderer port is in progress on the `renderer-wip` branch.
+
+### Project setup
+- [x] Project skeleton and CMake build (Windows and Linux)
+- [x] Windows toolchain verified (Visual Studio 2022, clang-cl, Ninja)
+- [x] Game files read directly from a Cemu `mlc01/usr/title` folder (base, update, DLC)
+
+### Step 1: Loader
+- [x] RPX/RPL parser (zlib-compressed sections, imports/exports, relocations, file info)
+- [x] `rpxinfo` inspection tool and import report
+- [x] Load the executable into guest memory at its link addresses
+- [x] Apply data relocations (278,755 for BotW v1.5.0), including TLS
+- [x] Redirect data imports (`MEMAllocFromDefaultHeap`, `_iob`, ...) to runtime-owned slots
+- [x] Synthetic-RPX loader test
+
+### Step 2: Recompiler (PowerPC Espresso to C++)
+- [x] Function discovery: 203,455 functions, 100% of non-padding code covered
+- [x] GHS switch tables (440 branch tables in code + data jump tables)
+- [x] No function wrongly split (0 conditional branches cross function boundaries)
+- [x] C++ code generator for all 169 instruction forms BotW uses
+- [x] Paired singles and quantized loads/stores (GQR)
+- [x] Atomics (`lwarx`/`stwcx.`), string loads/stores, cache operations
+- [x] End-to-end codegen behaviour test (27 checks)
+- [x] Whole game (9.25M instructions, 229 files) compiles with Clang on Windows and Linux
+- [ ] Exact floating-point edge cases (hardware `fres`/`frsqrte` tables, FPSCR rounding modes)
+- [ ] Performance: keep registers in locals instead of the context struct
+- [ ] Function hooking (replace individual game functions with native code)
+
+### Step 3: Cafe OS (system libraries)
+- [x] Guest memory map (MEM1, MEM2, overlay arena, foreground bucket)
+- [x] Threads on host threads, with large native stacks
+- [x] Mutexes, fast mutexes, events, semaphores, message queues, rendezvous
+- [x] Alarms (one-shot and periodic)
+- [x] Expanded heaps, frame heaps, allocators, default heap
+- [x] File system with update-over-base layering and DLC mount
+- [x] Saves (`nn_save`), using Cemu's save folder layout
+- [x] DLC (`nn_aoc`): reported as installed and owned when the DLC folder is given
+- [x] Logging (`OSReport`, `printf`-style formatting from guest varargs)
+- [x] Time, system info, dynamic loading, system settings
+- [x] zlib (forwarded to the real zlib)
+- [x] Crash reports with the guest call stack (Linux)
+- [x] Clean timed exit with call statistics (`--seconds N`)
+- [ ] Crash reports with the guest call stack (Windows)
+- [ ] Thread priority and core scheduling accuracy
+- [ ] Audio output (`snd_core`/AX voice mixing): currently silent
+- [ ] Movie playback (`h264`)
+- [ ] GamePad input mapped to keyboard / controller
+- [ ] Touch screen and gyro (optional)
+- [ ] Wii Remote / Pro Controller (optional)
+- [ ] amiibo (optional)
+
+### Step 4: Graphics (GX2 / Latte GPU to Vulkan)
+- [x] Texture address library and register definitions (from Cemu)
+- [x] GX2 surfaces, textures, render targets, shaders, state, draw, blit, stream-out (from Cemu)
+- [x] Compatibility layer so Cemu's library code runs unmodified
+- [x] Command buffers and display lists in guest memory
+- [x] Scan buffers, swap, vsync pacing, fences, queries
+- [ ] Port Cemu's Latte GPU core: command processor, texture cache, draw handling (in progress)
+- [ ] Shader decompiler (Latte shaders to GLSL / SPIR-V)
+- [ ] Vulkan backend
+- [ ] Window and presentation
+- [ ] Shader and pipeline cache
+- [ ] First image on screen (Nintendo logo / loading screen)
+- [ ] Title screen renders correctly
+- [ ] In-game rendering correct
+
+### Step 5: Breath of the Wild specifics
+- [ ] Import existing Cemu saves
+- [ ] Timing and physics fixes
+- [ ] 60 fps option
+- [ ] Crash fixes found during play
+- [ ] Performance tuning
+- [ ] Resolution scaling and display options
+
+### Milestones
+- [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
+- [ ] Milestone 2: Nintendo logo visible in a window
+- [ ] Milestone 3: title screen with working input
+- [ ] Milestone 4: in-game and playable
+- [ ] Milestone 5: playable start to finish
 
 ## Layout
+
 | Path | What |
 |---|---|
-| `loader/` | RPX/RPL parser (zlib sections, imports/exports, relocations, file info) |
-| `tools/rpxinfo/` | Inspect an RPX, list imports, dump code sections for the recompiler |
-| `tests/` | Synthetic-RPX tests (no Nintendo data) |
+| `loader/` | RPX/RPL parser |
+| `recompiler/` | Function discovery (`cafe-analyse`) and code generator (`cafe-recomp`) |
+| `runtime/` | Native runtime: memory, loader, threads, Cafe OS libraries, GX2 glue |
+| `third_party/cemu/` | Code taken from Cemu (MPL-2.0), unmodified unless marked |
+| `tools/` | `rpxinfo`, instruction statistics, boundary checker |
+| `tests/` | Tests using synthetic executables (no game data) |
 
-Planned: `recompiler/` (PowerPC Espresso → C++, based on XenonRecomp, MIT), `cafe/` (Cafe OS HLE, adapted from Cemu, MPL-2.0), `gpu/` (GX2/Latte → Vulkan).
+## Building (Windows)
 
-## Build (Windows)
-Requires Visual Studio 2022 (Desktop C++ workload), CMake ≥ 3.20, Git, Python 3.
-```
+Requires Visual Studio 2022 with the C++ workload plus **C++ Clang Compiler for Windows** and **MSBuild support for LLVM (clang-cl)**, CMake, Ninja, Git, Python 3 and the Vulkan SDK. Use **Developer PowerShell for VS 2022**.
+
+```powershell
+# 1. tools
 cmake -S . -B build
 cmake --build build --config Release
-build\Release\rpxinfo.exe <path>\code\U-King.rpx --report botw_report.txt
+
+# 2. generate the game code from YOUR executable (keep the output private)
+$t = "C:\path\to\cemu\mlc01\usr\title"
+.\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc
+
+# 3. build the game with Clang
+$env:Path = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin;$env:Path"
+cmake -S . -B build-game -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DPPC_DIR=D:/ppc
+cmake --build build-game --target botw
+
+# 4. run (base, update, DLC title folders)
+.\build-game\botw.exe "$t\00050000\101c9400" "$t\0005000e\101c9400" "$t\0005000c\101c9400" --seconds 30 2> run.log
 ```
 
 ## Licensing
-Original code: MIT. Files derived from Cemu remain MPL-2.0 and are marked as such.
+
+Original code in this repository: MIT. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).
