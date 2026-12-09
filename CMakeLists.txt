@@ -57,6 +57,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/hle_gx2.cpp
   runtime/src/hle_misc.cpp
   runtime/src/window.cpp
+  runtime/src/gpu_capture.cpp
   runtime/src/cemu_glue.cpp)
 target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
 set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)

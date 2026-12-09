@@ -106,6 +106,8 @@ bool windowPump();
 // GamePad input sampled by windowPump (keyboard + first connected controller); VPAD button bits
 struct PadState { uint32_t buttons = 0; float lx = 0, ly = 0, rx = 0, ry = 0; };
 PadState inputGetPad();
+// F9: capture the next frame's draws to capture/capture_NNN.txt (gpu_capture.cpp)
+void gpuCaptureRequest();
 void windowDestroy();
 uint32_t currentThreadAddr();
 uint32_t currentCoreId();

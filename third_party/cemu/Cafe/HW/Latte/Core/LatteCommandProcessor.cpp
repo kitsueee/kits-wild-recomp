@@ -17,6 +17,10 @@
 
 #include <boost/container/small_vector.hpp>
 
+// recomp: one-frame GPU capture for debugging (runtime/src/gpu_capture.cpp)
+void gpuCaptureFrameBoundary();
+void gpuCaptureDraw(uint32 count, uint32 instances, uint32 baseVertex, uint32 baseInstance, bool indexed);
+
 void LatteCP_DebugPrintCmdBuffer(uint32be* bufferPtr, uint32 size);
 
 #define CP_TIMER_RECHECK	1024
@@ -78,6 +82,7 @@ public:
 		{
 			g_renderer->draw_execute(baseVertex, baseInstance, numInstances, count, MPTR_NULL, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE::AUTO, m_drawcallContext);
 		}
+		gpuCaptureDraw(count, numInstances, baseVertex, baseInstance, !isAutoIndex); // recomp: F9 frame capture
 		performanceMonitor.cycle[performanceMonitor.cycleIndex].drawCallCounter++;
 		if (!m_drawcallContext.isFirst)
 			performanceMonitor.cycle[performanceMonitor.cycleIndex].fastDrawCallCounter++;
@@ -946,6 +951,7 @@ LatteCMDPtr LatteCP_itHLERequestSwapBuffers(LatteCMDPtr cmd, uint32 nWords)
 	MPTR reserved1 = LatteReadCMD();
 	// request flip counter increase (will be increased on next flip)
 	LatteGPUState.flipRequestCount.fetch_add(1);
+	gpuCaptureFrameBoundary(); // recomp: F9 frame capture (runtime/src/gpu_capture.cpp)
 	return cmd;
 }
 

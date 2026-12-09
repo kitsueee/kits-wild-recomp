@@ -123,6 +123,11 @@ void samplePad() {
     if (p.ly > 0.5f) p.buttons |= VPAD_L_UP;     if (p.ly < -0.5f) p.buttons |= VPAD_L_DOWN;
     if (p.rx < -0.5f) p.buttons |= VPAD_R_LEFT;  if (p.rx > 0.5f) p.buttons |= VPAD_R_RIGHT;
     if (p.ry > 0.5f) p.buttons |= VPAD_R_UP;     if (p.ry < -0.5f) p.buttons |= VPAD_R_DOWN;
+    // F9 arms a one-frame GPU capture (debugging)
+    static bool s_f9 = false;
+    bool f9 = key(GLFW_KEY_F9);
+    if (f9 && !s_f9) cafe::gpuCaptureRequest();
+    s_f9 = f9;
     // ignore input while another window has focus (CAFE_INPUT_ALWAYS=1 turns this off)
     static const bool s_always = getenv("CAFE_INPUT_ALWAYS") != nullptr;
     bool focused = glfwGetWindowAttrib(g_window, GLFW_FOCUSED) != 0;
