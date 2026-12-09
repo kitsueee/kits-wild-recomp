@@ -96,6 +96,10 @@ bool mainThreadFinished();
 void dumpGuestThreads();
 void startGuestServiceThread(uint32_t core, std::function<void(PPCContext&, uint32_t)> body);
 int  mainThreadResult();
+// The game flushed CPU writes to [addr, addr+size): lets the renderer's buffer cache reload the range
+// (Cemu's LatteBufferCache_notifyDCFlush; a no-op without the renderer). hle_gx2.cpp
+void gpuNotifyCpuWrite(uint32_t addr, uint32_t size);
+
 // window (window.cpp)
 bool windowCreate(int width, int height, const char* title);
 bool windowPump();

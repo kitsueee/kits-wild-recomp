@@ -18,6 +18,7 @@
 #include <deque>
 #include <chrono>
 #include <thread>
+#include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 extern uint32 g_minSwapInterval;  // cemu_glue.cpp: minimum vsyncs per flip (--fps)
 extern std::atomic<uint32> g_drawSkipStats[8]; // VulkanRendererCore.cpp (debug)
 
@@ -174,7 +175,50 @@ void gx2WriteGather_submitU32AsLEArray(uint32* v, uint32 n) {
 // The game allocates GX2ContextState itself; we keep the shadow-register state on the host
 // side and record an (empty) display list for it so GX2GetContextStateDisplayList is valid.
 // Cache invalidation: nothing to do until the renderer tracks guest memory.
-namespace GX2 { void GX2Invalidate(GX2InvalidationFlag, MPTR, uint32) {} }
+// GX2Invalidate (from Cemu's GX2_Misc.cpp, MPL-2.0): tells the GPU which caches to reload after the
+// CPU or GPU wrote memory. Without it the renderer kept stale vertex/uniform data (skinned models,
+// grass, text drawn from old data or not at all).
+namespace GX2 {
+void GX2Invalidate(GX2InvalidationFlag invalidationFlags, MPTR invalidationAddr, uint32 invalidationSize)
+{
+    Latte::E_COHER_CNTL coherCntl{};
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_ATTRIB) || HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_TEXTURE))
+        coherCntl |= Latte::E_COHER_CNTL::TC_ACTION_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_UNIFORM_BLOCK))
+        coherCntl |= Latte::E_COHER_CNTL::TC_ACTION_ENA | Latte::E_COHER_CNTL::SH_ACTION_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_SHADER))
+        coherCntl |= Latte::E_COHER_CNTL::SH_ACTION_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_COLOR_BUFFER))
+        coherCntl |= Latte::E_COHER_CNTL::CB_ACTION_ENA | Latte::E_COHER_CNTL::CB_ALL_DEST_BASE_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_DEPTH_BUFFER))
+        coherCntl |= Latte::E_COHER_CNTL::DB_ACTION_ENA | Latte::E_COHER_CNTL::DB_DEST_BASE_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_STREAM_OUT))
+        coherCntl |= Latte::E_COHER_CNTL::SX_ACTION_ENA
+                   | Latte::E_COHER_CNTL::SO0_DEST_BASE_ENA | Latte::E_COHER_CNTL::SO1_DEST_BASE_ENA
+                   | Latte::E_COHER_CNTL::SO2_DEST_BASE_ENA | Latte::E_COHER_CNTL::SO3_DEST_BASE_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::GPU_EXPORT_BUFFER))
+        coherCntl |= Latte::E_COHER_CNTL::SX_ACTION_ENA | Latte::E_COHER_CNTL::DB_ACTION_ENA | Latte::E_COHER_CNTL::CB_ACTION_ENA
+                   | Latte::E_COHER_CNTL::TC_ACTION_ENA | Latte::E_COHER_CNTL::DEST_BASE_0_ENA;
+    if (HAS_FLAG(invalidationFlags, GX2InvalidationFlag::CPU))
+        cafe::gpuNotifyCpuWrite(invalidationAddr, invalidationSize);
+    if (coherCntl == static_cast<Latte::E_COHER_CNTL>(0))
+        return; // no GPU-side invalidation
+    coherCntl |= Latte::E_COHER_CNTL::ENGINE_ME;
+    uint32 physicalAddr = memory_virtualToPhysical(invalidationAddr);
+    uint32 sizeUnits = (invalidationSize == 0xFFFFFFFFu) ? 0x00FFFFFFu : ((invalidationSize + 0xFF) >> 8);
+    GX2ReserveCmdSpace(5);
+    gx2WriteGather_submitU32AsBE(pm4HeaderType3(IT_SURFACE_SYNC, 4));
+    gx2WriteGather_submitU32AsBE(static_cast<uint32>(coherCntl));
+    gx2WriteGather_submitU32AsBE(sizeUnits);
+    gx2WriteGather_submitU32AsBE(physicalAddr >> 8);
+    gx2WriteGather_submitU32AsBE(4u);
+}
+}
+namespace cafe {
+void gpuNotifyCpuWrite(uint32_t addr, uint32_t size) {
+    if (g_rendererEnabled && size) LatteBufferCache_notifyDCFlush(addr, size);
+}
+}
 
 // GX2SetDefaultState, GX2SetupContextStateEx, GX2SetContextState and GX2GetContextStateDisplayList
 // come from Cemu's GX2_ContextState.cpp: they write GX2's default register state (viewport transform,
