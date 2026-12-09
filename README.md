@@ -83,7 +83,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Internal resolution up to 4K (Settings > Graphics)
 - [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
 - [ ] Cemu code patches (`.asm`) in mods: read `rules.txt`/`patch_*.asm`, assemble, apply at recompile time (needed for FPS++)
-- [ ] True mouse look (camera code patch) and mouse-as-gyro aiming
+- [ ] Shooter-style mouse look: raw input, exact angle per count, no smoothing (camera code patch)
 - [ ] Higher frame rates (60-360 fps) via the user's own FPS++ pack once code patches work
 - [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
 - [x] First image on screen

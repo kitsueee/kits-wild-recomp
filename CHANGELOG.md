@@ -187,11 +187,13 @@ The project went from nothing to the recompiled game booting and rendering into 
    - Take the draw-time settings (vertex layout, render target formats) from the local shader cache.
    - Translate the programs into the local cache on first launch.
 
-3. **True mouse look** (1-2 sessions; requested):
-   - Find the game function that turns the right-stick value into camera rotation, by tracing reads of the right stick from VPADRead.
-   - Add mouse movement to the camera angles there, as code inserted at recompile time. Leave menus, cutscenes and special cameras unchanged.
-   - For aiming, feed mouse movement into the GamePad gyro data, so the game's own motion aiming gives 1:1 bow and scope aim.
-   - Settings: on/off, sensitivity, invert; the cursor is captured while playing.
+3. **Shooter-style mouse look** (1-2 sessions; requested): the camera turns by exactly the mouse's movement, like a PC first-person shooter.
+   - Raw mouse input (GLFW raw motion), with no Windows pointer acceleration.
+   - A fixed angle per mouse count, so the same hand movement always gives the same turn, at any frame rate.
+   - Mouse movement is written straight into the camera's yaw/pitch, as code inserted at recompile time in the game's camera update. This applies to the normal camera and to bow/scope aiming.
+   - The game's stick acceleration and camera easing are skipped for mouse movement, so there's no smoothing or lag.
+   - First step: trace the right stick from VPADRead to the code that rotates the camera.
+   - Settings: on/off, sensitivity as degrees per count or cm per 360 at your mouse DPI, separate aiming sensitivity, invert. The cursor is captured while playing.
 
 ### Next
 - Build and run the renderer branch on Windows with the RTX 3070 Ti.
