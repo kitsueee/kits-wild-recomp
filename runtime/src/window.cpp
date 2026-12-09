@@ -105,6 +105,8 @@ bool windowCreate(int width, int height, const char* title) {
             cafe::settingsUiToggle();
         else if (key == GLFW_KEY_ESCAPE && cafe::settingsUiIsOpen())
             cafe::settingsUiToggle();
+        else if (key == GLFW_KEY_F7)
+            cafe::stickProbeScanNow();
         else if (key == GLFW_KEY_F11) {
             auto st = cafe::settingsGet();
             st.display.fullscreen = !st.display.fullscreen;

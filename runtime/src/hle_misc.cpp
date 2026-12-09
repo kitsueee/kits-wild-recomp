@@ -31,6 +31,35 @@ HLE_FUNC(proc_ui, ProcUIShutdown) {}
 // and controller); trigger/release are the edges since the previous read.
 namespace { std::mutex g_vpadMutex; uint32_t g_vpadPrevHold = 0; }
 static void wrf32(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); wr32(a, u); }
+// ---- right-stick probe (debugging: locating the game's camera input) ----
+namespace {
+constexpr float kStickProbeX = 0.6171875f;   // exact in binary floating point and unlikely to occur by chance
+constexpr float kStickProbeY = -0.3046875f;
+void stickProbeScan() {
+    auto scanFor = [](float v, const char* what) {
+        uint32_t bits; memcpy(&bits, &v, 4);
+        uint32_t be = __builtin_bswap32(bits);
+        int found = 0;
+        for (uint32_t a = 0x10000000; a < 0x50000000 && found < 64; a += 4) {
+            if (*(const uint32_t*)gptr(a) == be) {
+                log(Log::Info, "stick probe: %s (%g) at %08X  [next words %08X %08X]", what, v, a, rd32(a + 4), rd32(a + 8));
+                found++;
+            }
+        }
+        log(Log::Info, "stick probe: %d places hold %s", found, what);
+    };
+    scanFor(kStickProbeX, "right stick X");
+    scanFor(kStickProbeY, "right stick Y");
+}
+void stickProbeStart() {}
+}
+namespace cafe {
+// F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
+void stickProbeScanNow() {
+    if (!getenv("CAFE_STICK_PROBE")) return;
+    std::thread([] { stickProbeScan(); }).detach();
+}
+}
 HLE_FUNC(vpad, VPADRead) {
     uint32_t chan = ARG(0), buf = ARG(1), count = ARG(2), err = ARG(3);
     if (chan != 0 || !count) { if (err) wr32(err, uint32_t(-2)); RET(0); }
@@ -42,6 +71,10 @@ HLE_FUNC(vpad, VPADRead) {
     wr32(buf + 0x04, p.buttons & ~prev);
     wr32(buf + 0x08, prev & ~p.buttons);
     wrf32(buf + 0x0C, p.lx); wrf32(buf + 0x10, p.ly);
+    // CAFE_STICK_PROBE=1: hold the right stick at a marker value and, after 15 s, list every place in
+    // memory that holds it when F7 is pressed (to find where the game keeps camera input)
+    static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;
+    if (s_probe) { p.rx = kStickProbeX; p.ry = kStickProbeY; stickProbeStart(); }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);

@@ -119,6 +119,7 @@ void axFrameTick();
 uint64_t axFrameCount();
 int audioVolumeNow();
 bool windowIsFocused();
+void stickProbeScanNow();   // debugging: CAFE_STICK_PROBE (hle_misc.cpp)
 uint32_t currentCoreId();
 uint64_t nsToTicks(uint64_t ns);
 uint64_t ticksToNs(uint64_t ticks);
