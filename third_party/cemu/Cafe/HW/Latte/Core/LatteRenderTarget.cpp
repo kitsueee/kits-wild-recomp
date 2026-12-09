@@ -125,9 +125,21 @@ void LatteMRT::DeleteCachedFBO(LatteCachedFBO* cfbo)
 
 LatteCachedFBO* g_emptyFBO = nullptr;
 
+// debug (CAFE_SCAN_RT=n): remember every colour attachment seen, so the scan-out can show any of them
+std::vector<LatteTextureView*> g_debugSeenColorViews;
+static bool s_debugTrackRT = getenv("CAFE_SCAN_RT") != nullptr;
+
 void LatteMRT::SetColorAttachment(uint32 index, LatteTextureView* view)
 {
 	sLatteCurrentRendertargets.colorBuffer[index].view = view;
+	if (s_debugTrackRT && view && g_debugSeenColorViews.size() < 256 &&
+		std::find(g_debugSeenColorViews.begin(), g_debugSeenColorViews.end(), view) == g_debugSeenColorViews.end())
+	{
+		g_debugSeenColorViews.push_back(view);
+		auto* t = view->baseTexture;
+		fprintf(stderr, "[rt] #%zu view %p tex %08x %ux%u fmt %03x mip %d slice %d (attachment %u)\n", g_debugSeenColorViews.size() - 1, (void*)view,
+			t->physAddress, (uint32)t->width, (uint32)t->height, (uint32)t->format, view->firstMip, view->firstSlice, index);
+	}
 }
 
 void LatteMRT::SetDepthAndStencilAttachment(LatteTextureView* view, bool hasStencil)
@@ -1008,6 +1020,12 @@ void LatteRenderTarget_itHLECopyColorBufferToScanBuffer(MPTR colorBufferPtr, uin
 		static int c = 0;
 		if (c++ < 12)
 			fprintf(stderr, "[scan] cb %08x %ux%u fmt %03x pitch %u tm %u swz %08x target %u -> view %p\n", colorBufferPtr, colorBufferWidth, colorBufferHeight, colorBufferFormat, colorBufferPitch, (uint32)colorBufferTilemode, colorBufferSwizzle, renderTarget, (void*)texView);
+	}
+	if (const char* e = getenv("CAFE_SCAN_RT"))
+	{
+		size_t n = (size_t)atoi(e);
+		if (n < g_debugSeenColorViews.size())
+			texView = g_debugSeenColorViews[n];
 	}
 	if (!texView)
 	{

@@ -286,6 +286,11 @@ namespace LatteDecompiler
 			if (decompilerContext->analyzer.hasStreamoutWrite)
 				src->add("#define XFB_BLOCK_LAYOUT(__bufferIndex, __stride, __location) layout(location = __location, xfb_buffer = __bufferIndex, xfb_stride = __stride, xfb_offset = 0)" _CRLF);
 
+			if (getenv("CAFE_VS_FULLSCREEN")) // debug: ignore the game's positions, cover the screen with big triangles
+			{
+				src->add("#define SET_POSITION(_v) gl_Position = vec4((gl_VertexIndex % 3) == 1 ? 3.0 : -1.0, (gl_VertexIndex % 3) == 2 ? 3.0 : -1.0, 0.5, 1.0)" _CRLF);
+			}
+			else
 			if (decompilerContext->contextRegistersNew->PA_CL_CLIP_CNTL.get_DX_CLIP_SPACE_DEF())
 			{
 				src->add("#define SET_POSITION(_v) gl_Position = _v" _CRLF);

@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <set>
+static bool s_debugForceUniformUpload = getenv("CAFE_FORCE_UNIFORMS") != nullptr;
 std::atomic<uint32> g_drawSkipStats[8]; // debug: 0 shader error, 1 bad RT, 2 no RT, 4 entered
 
 extern bool hasValidFramebufferAttached;
@@ -1492,6 +1493,22 @@ void VulkanRenderer::draw_beginSequence()
 				r[mmCB_COLOR0_BASE] << 8, r[Latte::REGADDR::CB_TARGET_MASK], r[Latte::REGADDR::CB_COLOR_CONTROL], r[mmDB_DEPTH_BASE] << 8,
 				r[mmSQ_PGM_START_VS] << 8, r[mmSQ_PGM_START_PS] << 8, r[mmVGT_PRIMITIVE_TYPE], r[Latte::REGADDR::CB_BLEND0_CONTROL],
 				*(float*)&r[Latte::REGADDR::PA_CL_VPORT_XSCALE], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_XOFFSET], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_YSCALE], *(float*)&r[Latte::REGADDR::PA_CL_VPORT_YOFFSET]);
+		if (s_seen.size() <= 12)
+		{
+			const float* vc = (const float*)&r[mmSQ_ALU_CONSTANT0_0 + 256 * 4];
+			fprintf(stderr, "[draw]   VS c0 %g %g %g %g | c1 %g %g %g %g | c2 %g %g %g %g | c3 %g %g %g %g\n",
+				vc[0], vc[1], vc[2], vc[3], vc[4], vc[5], vc[6], vc[7], vc[8], vc[9], vc[10], vc[11], vc[12], vc[13], vc[14], vc[15]);
+			const uint32* vb = r + mmSQ_VTX_ATTRIBUTE_BLOCK_START;
+			uint32 addr = vb[0], stride = (vb[2] >> 11) & 0xFFFF;
+			fprintf(stderr, "[draw]   VB0 %08x size %u stride %u :", addr, vb[1] + 1, stride);
+			if (addr)
+				for (int i = 0; i < 8; i++)
+				{
+					uint32 w = _swapEndianU32(*(uint32*)memory_getPointerFromPhysicalOffset(addr + i * 4));
+					fprintf(stderr, " %g", *(float*)&w);
+				}
+			fprintf(stderr, "  (shader mode %08x)\n", r[mmSQ_CONFIG]);
+		}
 	}
 
 	// viewport and scissor box
@@ -1704,9 +1721,9 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 
 	uint8 stageUniformModifiedMask = 0; // one bit for each stage (using SHADER_STAGE_INDEX_* as bit index). Set if any uniform data has been modified and needs to be reuploaded
 	if (vertexShader)
-		uniformData_updateUniformVarsIncremental(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, vertexShader, stageUniformModifiedMask, s_vkUniformDataVS, drawcallContext.aluConstVSDirty, drawcallContext.vsUniformBufferDirtyMask);
+		uniformData_updateUniformVarsIncremental(VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX, vertexShader, stageUniformModifiedMask, s_vkUniformDataVS, (drawcallContext.aluConstVSDirty || s_debugForceUniformUpload), drawcallContext.vsUniformBufferDirtyMask);
 	if (pixelShader)
-		uniformData_updateUniformVarsIncremental(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, pixelShader, stageUniformModifiedMask, s_vkUniformDataPS, drawcallContext.aluConstPSDirty, drawcallContext.psUniformBufferDirtyMask);
+		uniformData_updateUniformVarsIncremental(VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT, pixelShader, stageUniformModifiedMask, s_vkUniformDataPS, (drawcallContext.aluConstPSDirty || s_debugForceUniformUpload), drawcallContext.psUniformBufferDirtyMask);
 	if (geometryShader)
 		uniformData_updateUniformVarsIncremental(VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY, geometryShader, stageUniformModifiedMask, s_vkUniformDataGS, false, drawcallContext.gsUniformBufferDirtyMask);
 	// store where the read pointer should go after command buffer execution

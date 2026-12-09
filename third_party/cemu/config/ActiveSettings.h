@@ -14,7 +14,7 @@ public:
     static float GetTVGamma() { return 2.2f; }
     static float GetDRCGamma() { return 2.2f; }
     static uint32 GetPersistentId() { return 0x80000001; }
-    static bool DumpShadersEnabled() { return false; }
+    static bool DumpShadersEnabled() { static bool e = getenv("CAFE_DUMP_SHADERS") != nullptr; return e; }
     static bool DumpTexturesEnabled() { return false; }
     static bool ShaderPreventInfiniteLoopsEnabled() { return false; }
     static bool FlushGPUCacheOnSwap() { return false; }

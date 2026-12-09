@@ -3285,6 +3285,8 @@ void _emitExportCode(LatteDecompilerShaderContext* shaderContext, LatteDecompile
 				src->addFmt("passPixelColor{} = ", pixelColorOutputIndex);
 				_emitExportGPRReadCode(shaderContext, cfInstruction, LATTE_DECOMPILER_DTYPE_FLOAT, i);
 				src->add(";" _CRLF);
+				if (getenv("CAFE_PS_WHITE")) // debug: force every colour output to white
+					src->addFmt("passPixelColor{} = vec4(1.0);" _CRLF, pixelColorOutputIndex);
 
 				if( cfInstruction->exportArrayBase+i >= 8 )
 					cemu_assert_unimplemented();

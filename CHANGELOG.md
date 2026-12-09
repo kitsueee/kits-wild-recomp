@@ -40,8 +40,22 @@ The project went from nothing to the recompiled game booting and rendering into 
   - `CAFE_BT=<function names>` prints the game's call stack at calls to those system functions.
   - Each game thread's exit is logged.
 
+### Milestone: title screen
+- **The title screen renders correctly** in a window (tested on the software Vulkan driver in the cloud): background, logo, menu, version and DLC text.
+- Cause of the black screen: GX2's default-state and context-state functions were stubs, so the GPU never got its default register state. Without it the viewport transform stayed off, and every vertex ended up in a corner of the screen. Cemu's `GX2_ContextState.cpp` is now ported.
+- How it was found:
+  - forced every pixel shader to white: still nothing;
+  - forced every vertex full-screen: a full image, so drawing and readback work;
+  - read the decompiled vertex shaders: they treated positions as window coordinates.
+- Debug switches added:
+  - `CAFE_SCAN_RT=n` shows render target n instead of the game's output;
+  - `CAFE_PS_WHITE` and `CAFE_VS_FULLSCREEN` override shader outputs;
+  - `CAFE_FORCE_UNIFORMS` re-uploads uniforms on every draw;
+  - `CAFE_DUMP_SHADERS` writes decompiled shaders to `userdata/dump/shaders`.
+
 ### Known issue
-- The game stops loading after its startup and title packs, before the title screen. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. Ruled out so far:
+- **With no save data, the game stops before the title screen.** With a save present it continues normally; Cemu's file log shows the same file order up to that point. On a fresh console the game should create a new save, so something on that path is missing.
+- Earlier notes on this stall: the game stops loading after its startup and title packs. All its worker threads (resource loading, actor creation, the scene task manager) sit idle waiting for work, and the main loop keeps drawing a black frame. Something it polls each frame never reports ready. Ruled out so far:
   - a deadlock;
   - the missing audio tick and final-mix callbacks;
   - missing DLC files (that was only in the test copy);
@@ -49,5 +63,8 @@ The project went from nothing to the recompiled game booting and rendering into 
   - the clock rate, alarms, lock failures and heap exhaustion.
 
 ### Next
+- Build and run the renderer branch on Windows with the RTX 3070 Ti.
+- Controller input, so the menu can be used (milestone 3).
+- Fix booting with no save data.
 - Find what the main loop waits for (likely candidates: the save-data check with an empty save folder, an OS or system call returning a value the game doesn't expect, or the error-dialog path) and get the title screen drawing.
 - Build and test the renderer branch on Windows with the RTX 3070 Ti.

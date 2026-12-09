@@ -6,7 +6,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 36 of 65 checklist items done (55%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 42 of 66 checklist items done (64%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -68,16 +68,17 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Command buffers and display lists in guest memory
 - [x] Scan buffers, swap, vsync pacing, fences, queries
 - [ ] Port Cemu's Latte GPU core: command processor, texture cache, draw handling (in progress)
-- [ ] Shader decompiler (Latte shaders to GLSL / SPIR-V)
-- [ ] Vulkan backend
-- [ ] Window and presentation
+- [x] Shader decompiler (Latte shaders to GLSL / SPIR-V, from Cemu)
+- [x] Vulkan backend (from Cemu)
+- [x] Window and presentation
 - [ ] Shader and pipeline cache
-- [ ] First image on screen (Nintendo logo / loading screen)
-- [ ] Title screen renders correctly
+- [x] First image on screen
+- [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
 - [ ] In-game rendering correct
 
 ### Step 5: Breath of the Wild specifics
 - [ ] Import existing Cemu saves
+- [ ] Boot with no existing save (a fresh save currently stops before the title screen)
 - [ ] Timing and physics fixes
 - [ ] 60 fps option
 - [ ] Crash fixes found during play
@@ -86,7 +87,7 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
-- [ ] Milestone 2: Nintendo logo visible in a window
+- [x] Milestone 2: first image visible in a window (BotW has no Nintendo logo; it goes straight to the title screen)
 - [ ] Milestone 3: title screen with working input
 - [ ] Milestone 4: in-game and playable
 - [ ] Milestone 5: playable start to finish

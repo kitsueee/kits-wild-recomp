@@ -175,16 +175,11 @@ void gx2WriteGather_submitU32AsLEArray(uint32* v, uint32 n) {
 // Cache invalidation: nothing to do until the renderer tracks guest memory.
 namespace GX2 { void GX2Invalidate(GX2InvalidationFlag, MPTR, uint32) {} }
 
-namespace {
-uint32 s_contextStateDL = 0;
-}
-static void GX2SetupContextStateEx(MEMPTR<void> state, bool) { if (!s_contextStateDL) s_contextStateDL = cafe::runtimeAlloc(64, 0x100); }
-static void GX2SetContextState(MEMPTR<void>) {}
-static void GX2SetDefaultState() {}
-static void GX2GetContextStateDisplayList(MEMPTR<void>, uint32be* dlOut, uint32be* sizeOut) {
-    if (dlOut) *dlOut = 0;
-    if (sizeOut) *sizeOut = 0;
-}
+// GX2SetDefaultState, GX2SetupContextStateEx, GX2SetContextState and GX2GetContextStateDisplayList
+// come from Cemu's GX2_ContextState.cpp: they write GX2's default register state (viewport transform,
+// clip control, ...) and save/restore it through shadow memory and a restore display list.
+void gx2Export_GX2SetDefaultState(PPCInterpreter_t*); void gx2Export_GX2SetupContextStateEx(PPCInterpreter_t*);
+void gx2Export_GX2SetContextState(PPCInterpreter_t*); void gx2Export_GX2GetContextStateDisplayList(PPCInterpreter_t*);
 
 // ------------------------------------------------------------------ scan buffers, swap, vsync
 namespace {
@@ -406,10 +401,10 @@ struct Gx2Registration {
         cafeExportRegisterFunc(GX2::GX2GetCurrentDisplayList, "gx2", "GX2GetCurrentDisplayList", LogType::GX2);
         cafeExportRegisterFunc(GX2::GX2PatchDisplayList, "gx2", "GX2PatchDisplayList", LogType::GX2);
         cafeExportRegisterFunc(GX2::GX2GetDisplayListWriteStatus, "gx2", "GX2GetDisplayListWriteStatus", LogType::GX2);
-        cafeExportRegister("gx2", GX2SetupContextStateEx, LogType::GX2);
-        cafeExportRegister("gx2", GX2SetContextState, LogType::GX2);
-        cafeExportRegister("gx2", GX2SetDefaultState, LogType::GX2);
-        cafeExportRegister("gx2", GX2GetContextStateDisplayList, LogType::GX2);
+        osLib_addFunction("gx2", "GX2SetupContextStateEx", gx2Export_GX2SetupContextStateEx);
+        osLib_addFunction("gx2", "GX2SetContextState", gx2Export_GX2SetContextState);
+        osLib_addFunction("gx2", "GX2SetDefaultState", gx2Export_GX2SetDefaultState);
+        osLib_addFunction("gx2", "GX2GetContextStateDisplayList", gx2Export_GX2GetContextStateDisplayList);
         cafeExportRegister("gx2", GX2CalcTVSize, LogType::GX2);
         cafeExportRegister("gx2", GX2CalcDRCSize, LogType::GX2);
         cafeExportRegister("gx2", GX2SetTVBuffer, LogType::GX2);
