@@ -40,3 +40,7 @@ target_link_libraries(cafe-analyse PRIVATE cafe_analyse)
 
 add_executable(cafe-recomp recompiler/src/codegen.cpp recompiler/src/recomp_main.cpp)
 target_link_libraries(cafe-recomp PRIVATE cafe_analyse)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME codegen_semantics
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_codegen.py $<TARGET_FILE:cafe-recomp> ${CMAKE_SOURCE_DIR}/runtime/include)
+endif()
