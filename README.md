@@ -8,6 +8,8 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 **Progress: 36 of 65 checklist items done (55%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
+
 Current state: the recompiled game boots, creates its threads, loads its data files, mounts the DLC, checks for saves and runs its frame loop at about 55–57 presented frames per second. Graphics commands are recorded but not yet drawn, so no window appears. The Cemu renderer port is in progress on the `renderer-wip` branch.
 
 ### Project setup
