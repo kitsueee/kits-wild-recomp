@@ -606,6 +606,13 @@ void LatteOverlay_updateStats(double fps, sint32 drawcalls, sint32 fastDrawcalls
 	if (GetConfig().overlay.position == ScreenPosition::kDisabled)
 		return;
 
+	// botw-recomp: nothing calls LatteOverlay_init in this build, so size the per-core tables here
+	// (without this the per-core update writes into empty vectors and crashes when the overlay is turned on)
+	if (g_state.processor_times.size() != (size_t)g_state.processor_count || g_state.processor_count <= 0)
+		LatteOverlay_init();
+	if (g_state.processor_count <= 0)
+		return;
+
 	g_state.fps = fps;
 	g_state.draw_calls_per_frame = drawcalls;
 	g_state.fast_draw_calls_per_frame = fastDrawcalls;
