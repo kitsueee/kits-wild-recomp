@@ -80,7 +80,10 @@ std::string serialize(const UserSettings& s) {
          "; true = never skip drawing something while its shader compiles (objects never pop in, but may stutter)\n"
          "wait_for_shaders = " << b(s.graphics.waitForShaders) << "\n"
          "; Show the \"compiling shaders / pipelines\" popups\n"
-         "shader_popups = " << b(s.graphics.shaderPopups) << "\n\n";
+         "shader_popups = " << b(s.graphics.shaderPopups) << "\n"
+         "; Experimental: the graphics card reads vertex and constant data straight from game memory instead of\n"
+         "; copying it every draw. Much less CPU work per draw; may cause flickering or broken models. Restart to apply.\n"
+         "direct_memory = " << b(s.graphics.directMemory) << "\n\n";
     o << "[overlay]\n"
          "; Stats overlay: 0 off, 1 top left, 2 top right, 3 bottom left, 4 bottom right\n"
          "position = " << s.overlay.position << "\n"
@@ -190,6 +193,7 @@ void parse(const std::string& text, UserSettings& out) {
     s.graphics.fastPipelines  = getb("graphics.fast_pipelines", true);
     s.graphics.waitForShaders = getb("graphics.wait_for_shaders", false);
     s.graphics.shaderPopups   = getb("graphics.shader_popups", false);
+    s.graphics.directMemory   = getb("graphics.direct_memory", false);
     s.overlay.position  = geti("overlay.position", 0, 0, 4);
     s.overlay.fps       = getb("overlay.fps", true);
     s.overlay.drawcalls = getb("overlay.drawcalls", false);
@@ -272,3 +276,6 @@ void settingsSet(const UserSettings& s) {
 }
 
 } // namespace cafe
+
+// read once by the Vulkan renderer at startup (VulkanRenderer::bufferCache_init)
+bool cafeDirectGpuMemory() { return cafe::settingsGet().graphics.directMemory; }

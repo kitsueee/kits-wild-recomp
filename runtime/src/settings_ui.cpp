@@ -80,7 +80,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            ca.brightness == cb.brightness && ca.contrast == cb.contrast && ca.saturation == cb.saturation &&
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
            a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
-           a.graphics.shaderPopups == b.graphics.shaderPopups &&
+           a.graphics.shaderPopups == b.graphics.shaderPopups && a.graphics.directMemory == b.graphics.directMemory &&
            a.mouse.enabled == b.mouse.enabled && a.mouse.sensitivity == b.mouse.sensitivity &&
            a.mouse.invertX == b.mouse.invertX && a.mouse.invertY == b.mouse.invertY &&
            a.audio.volume == b.audio.volume && a.audio.mute == b.audio.mute &&
@@ -398,6 +398,10 @@ void pageGraphics(UserSettings& n, const UserSettings& atStart) {
     rowEnd();
     rowBegin("Shader compile notices", "A small notice in the corner while new shaders are being built.");
     toggle("pop", &n.graphics.shaderPopups);
+    rowEnd();
+    sectionLabel("EXPERIMENTAL");
+    rowBegin("Direct memory access", "The graphics card reads model and constant data straight from game memory instead of the CPU copying it for every draw. Much less CPU work, higher fps; may cause flickering or broken models. Restart to apply.");
+    toggle("dmem", &n.graphics.directMemory);
     rowEnd();
 }
 

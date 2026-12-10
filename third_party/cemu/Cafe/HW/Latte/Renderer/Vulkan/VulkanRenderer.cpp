@@ -3944,19 +3944,21 @@ void VulkanRenderer::bufferCache_init(const sint32 bufferSize)
 {
 	m_importedMemBaseAddress = 0x10000000;
 	size_t hostAllocationSize = 0x40000000ull;
-	// todo - get size of allocation
-	/*
-	bool configUseHostMemory = false; // todo - replace this with a config option
+	// recomp: Cemu's direct host memory path (disabled upstream), switchable with graphics.direct_memory.
+	// MEM2 (0x10000000..0x50000000) is imported as one Vulkan buffer, so vertex/uniform data needs no copying.
+	extern bool cafeDirectGpuMemory();
+	const bool configUseHostMemory = cafeDirectGpuMemory();
 	m_useHostMemoryForCache = false;
 	if (m_featureControl.deviceExtensions.external_memory_host && configUseHostMemory)
 	{
 		m_useHostMemoryForCache = memoryManager->CreateBufferFromHostMemory(memory_getPointerFromVirtualOffset(m_importedMemBaseAddress), hostAllocationSize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 0, m_importedMem, m_importedMemMemory);
 		if (!m_useHostMemoryForCache)
-		{
 			cemuLog_log(LogType::Force, "Unable to import host memory to Vulkan buffer. Use default cache system instead");
-		}
+		else
+			cemuLog_log(LogType::Force, "Direct memory access: game memory imported as a Vulkan buffer");
 	}
-	*/
+	else if (configUseHostMemory)
+		cemuLog_log(LogType::Force, "Direct memory access: VK_EXT_external_memory_host not available");
 	if(!m_useHostMemoryForCache)
 		memoryManager->CreateBuffer(bufferSize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 0, m_bufferCache, m_bufferCacheMemory);
 }

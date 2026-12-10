@@ -35,6 +35,7 @@ struct GraphicsSettings {
     bool fastPipelines  = true;  // VK_EXT_graphics_pipeline_library (takes effect after a restart)
     bool waitForShaders = false; // true: never skip a draw while its shader compiles (may stutter instead)
     bool shaderPopups   = false; // Cemu's "compiling shaders/pipelines" popups
+    bool directMemory   = false; // experimental: GPU reads vertex/uniform data straight from game memory (restart)
 };
 
 struct AudioSettings {
