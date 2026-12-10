@@ -12,99 +12,15 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
-Current state: the recompiled game boots, creates its threads, loads its data files, mounts the DLC, checks for saves and runs its frame loop at about 55–57 presented frames per second. Graphics commands are recorded but not yet drawn, so no window appears. The Cemu renderer port is in progress on the `renderer-wip` branch.
+Current state: the game boots straight to the title screen and runs in a Vulkan window, with sound, controller/keyboard input and shooter-style mouse look. Work is now on getting in-game rendering fully correct and on high frame rates.
 
-### Project setup
-- [x] Project skeleton and CMake build (Windows and Linux)
-- [x] Windows toolchain verified (Visual Studio 2022, clang-cl, Ninja)
-- [x] Game files read directly from a Cemu `mlc01/usr/title` folder (base, update, DLC)
-
-### Step 1: Loader
-- [x] RPX/RPL parser (zlib-compressed sections, imports/exports, relocations, file info)
-- [x] `rpxinfo` inspection tool and import report
-- [x] Load the executable into guest memory at its link addresses
-- [x] Apply data relocations (278,755 for BotW v1.5.0), including TLS
-- [x] Redirect data imports (`MEMAllocFromDefaultHeap`, `_iob`, ...) to runtime-owned slots
-- [x] Synthetic-RPX loader test
-
-### Step 2: Recompiler (PowerPC Espresso to C++)
-- [x] Function discovery: 203,455 functions, 100% of non-padding code covered
-- [x] GHS switch tables (440 branch tables in code + data jump tables)
-- [x] No function wrongly split (0 conditional branches cross function boundaries)
-- [x] C++ code generator for all 169 instruction forms BotW uses
-- [x] Paired singles and quantized loads/stores (GQR)
-- [x] Atomics (`lwarx`/`stwcx.`), string loads/stores, cache operations
-- [x] End-to-end codegen behaviour test (27 checks)
-- [x] Whole game (9.25M instructions, 229 files) compiles with Clang on Windows and Linux
-- [ ] Exact floating-point edge cases (hardware `fres`/`frsqrte` tables, FPSCR rounding modes)
-- [ ] Performance: keep registers in locals instead of the context struct
-- [ ] Function hooking (replace individual game functions with native code)
-
-### Step 3: Cafe OS (system libraries)
-- [x] Guest memory map (MEM1, MEM2, overlay arena, foreground bucket)
-- [x] Threads on host threads, with large native stacks
-- [x] Mutexes, fast mutexes, events, semaphores, message queues, rendezvous
-- [x] Alarms (one-shot and periodic)
-- [x] Expanded heaps, frame heaps, allocators, default heap
-- [x] File system with update-over-base layering and DLC mount
-- [x] Saves (`nn_save`), using Cemu's save folder layout
-- [x] DLC (`nn_aoc`): reported as installed and owned when the DLC folder is given
-- [x] Logging (`OSReport`, `printf`-style formatting from guest varargs)
-- [x] Time, system info, dynamic loading, system settings
-- [x] zlib (forwarded to the real zlib)
-- [x] Crash reports with the guest call stack (Linux)
-- [x] Clean timed exit with call statistics (`--seconds N`)
-- [x] Crash reports with the guest call stack (Windows and Linux)
-- [ ] Thread priority and core scheduling accuracy
-- [ ] Audio output (`snd_core`/AX voice mixing): currently silent
-- [ ] Movie playback (`h264`)
-- [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
-- [ ] Touch screen and gyro (optional)
-- [ ] Wii Remote / Pro Controller (optional)
-- [ ] amiibo (optional)
-
-### Step 4: Graphics (GX2 / Latte GPU to Vulkan)
-- [x] Texture address library and register definitions (from Cemu)
-- [x] GX2 surfaces, textures, render targets, shaders, state, draw, blit, stream-out (from Cemu)
-- [x] Compatibility layer so Cemu's library code runs unmodified
-- [x] Command buffers and display lists in guest memory
-- [x] Scan buffers, swap, vsync pacing, fences, queries
-- [x] Port Cemu's Latte GPU core: command processor, texture cache, draw handling
-- [x] Shader decompiler (Latte shaders to GLSL / SPIR-V, from Cemu)
-- [x] Vulkan backend (from Cemu)
-- [x] Window and presentation
-- [ ] Shader and pipeline cache
-- [x] No shader loading screen (caches load silently)
-- [x] Fewer shader stutters: pipelines fast-linked from reusable parts (VK_EXT_graphics_pipeline_library), full pipelines as fallback
-- [ ] Shaders translated ahead of time from the user's own game files
-- [x] Settings file (`settings.ini`, live reload): colour adjustments
-- [x] In-game settings menu (F1): display, colour, graphics, overlay, controls
-- [x] Sound: AX mixer (from Cemu) and XAudio2 output, audio settings
-- [x] Internal resolution up to 4K (Settings > Graphics)
-- [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
-- [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
-- [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
-- [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
-- [x] Mouse look up/down (steers the game's own camera; slight delay)
-- [ ] Instant 1:1 up/down (skip the game's camera easing) and checks in special camera modes (aiming, gliding, horse)
-- [ ] Higher frame rates (60-360 fps) via the user's own FPS++ pack (built in; waiting for a test run)
-- [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
-- [x] First image on screen
-- [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
-- [ ] In-game rendering correct
-
-### Step 5: Breath of the Wild specifics
-- [ ] Import existing Cemu saves
-- [x] Boot with no existing save (new game: "Press A" prompt and intro)
-- [ ] Saving and loading a new game verified
-- [x] Correct game speed: frames capped at 30 fps like the console (`--fps`)
-- [ ] Timing and physics fixes
-- [ ] High frame rates (60 up to 360 fps) at correct game speed: the game's logic is tied to its frame rate, so this needs timing patches like Cemu's FPS++
-- [x] Grass and trees render correctly
-- [ ] Differential tester: recompiled code vs Cemu's PowerPC interpreter
-- [ ] Crash fixes found during play
-- [ ] Performance tuning
-- [ ] Resolution scaling and display options
+What works today:
+- **Graphics:** Cemu's renderer on Vulkan, internal resolution up to 4K, fast pipeline compiling, colour adjustments, optional FPS/draw-call overlay.
+- **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
+- **Input:** controllers (by button label), keyboard, and mouse look (left/right is exact 1:1; up/down steers the game's camera and lags slightly).
+- **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
+- **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
+- **High frame rates (being tested):** your own FPS++ graphic pack can be built into the game at recompile time (see below). The game currently still stays at 60 fps while this is being worked on.
 
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
@@ -147,8 +63,18 @@ Input is ignored while the game window isn't focused.
 | F1 | Settings menu (mouse; F1 or Esc closes it) |
 | F11 | Fullscreen on/off |
 | F9 | One-frame GPU capture (debugging) |
+| Mouse | Camera (when mouse look is on; the cursor is captured while the game window is focused and the menu is closed) |
 
 Settings are saved to `settings.ini`, and mods go in `mods/`, both in the folder the game is started from.
+
+## High frame rates (FPS++)
+
+BotW's game logic is tied to its frame rate, so without help it only runs at the right speed at 30 fps. Cemu's FPS++ graphic pack fixes that by adjusting the game's timing to the real frame rate. This project applies FPS++ (and other Cemu code patches) **when the game code is generated**:
+
+- `cafe-recomp` reads the pack from **your own disk** with `--patch <pack folder>`. Nothing from the pack is copied into this repository.
+- Its preset choices can be set with `--preset "<pack>/<category>=<preset>"` or a single value with `--var '$name=value'`. For example, `--var '$fpsLimitNormal=360'` sets FPS++'s own limit to 360.
+- In the game, **Settings > Display > Frame rate cap** sets the cap you actually play at (no cap, or 30 to 360). VSync off is needed to go above your monitor's refresh rate.
+- `cafe-patchcheck <pack folder>` checks a pack without generating anything: it reports the patches, presets, extra code and any errors.
 
 ## Building (Windows)
 

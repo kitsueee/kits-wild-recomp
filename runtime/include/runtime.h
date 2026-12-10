@@ -112,6 +112,9 @@ void windowDestroy();
 uint32_t currentThreadAddr();
 // Guest context of the current host thread (set while guest code runs; service threads can set it permanently).
 PPCContext* currentGuestContext();
+// wait profile: time game threads spend blocked, by kind / thread / caller (logged every few seconds)
+void waitProfileAdd(const char* kind, uint32_t thread, uint32_t lr, uint64_t ns);
+std::string waitProfileTake(double seconds);
 void setCurrentGuestContext(PPCContext* ctx);
 // Audio (audio_glue.cpp)
 void sndCoreRegister();

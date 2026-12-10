@@ -1,3 +1,4 @@
+#include <tuple>
 // Guest memory, function lookup, HLE dispatch, CPU helpers, logging, crash reporting.
 #include "runtime.h"
 #include <thread>
@@ -287,6 +288,33 @@ void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t idx) {
 }
 
 namespace cafe {
+// ---- wait profile: where game threads spend time blocked, logged with the status line ----
+namespace {
+struct WaitKey { const char* kind; uint32_t thread, lr; bool operator<(const WaitKey& o) const {
+    return std::tie(kind, thread, lr) < std::tie(o.kind, o.thread, o.lr); } };
+struct WaitStat { uint64_t ns = 0, count = 0; };
+std::mutex g_waitProfMutex;
+std::map<WaitKey, WaitStat> g_waitProf;
+}
+void waitProfileAdd(const char* kind, uint32_t thread, uint32_t lr, uint64_t ns) {
+    std::lock_guard<std::mutex> lk(g_waitProfMutex);
+    auto& w = g_waitProf[{kind, thread, lr}];
+    w.ns += ns; w.count++;
+}
+std::string waitProfileTake(double seconds) {
+    std::vector<std::pair<WaitKey, WaitStat>> v;
+    { std::lock_guard<std::mutex> lk(g_waitProfMutex); v.assign(g_waitProf.begin(), g_waitProf.end()); g_waitProf.clear(); }
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.ns > b.second.ns; });
+    std::string out;
+    char buf[160];
+    for (size_t i = 0; i < v.size() && i < 10; i++) {
+        snprintf(buf, sizeof buf, "\n    %-12s thread %08X lr %08X: %5.0f ms/s, %6.1f per s, %.2f ms each", v[i].first.kind,
+                 v[i].first.thread, v[i].first.lr, v[i].second.ns / 1e6 / seconds, v[i].second.count / seconds,
+                 v[i].second.ns / 1e6 / double(v[i].second.count));
+        out += buf;
+    }
+    return out;
+}
 PPCContext* currentGuestContext() { return t_guestCtx; }
 void setCurrentGuestContext(PPCContext* ctx) { t_guestCtx = ctx; }
 void initGuestBacktraceFilter() { initGuestBacktraceFilterImpl(); }

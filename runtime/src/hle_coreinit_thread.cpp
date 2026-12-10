@@ -76,10 +76,15 @@ thread_local ThreadInfo* t_self = nullptr;
 uint32_t g_sda = 0, g_sda2 = 0;
 
 struct WaitScope {
-    WaitScope(const char* kind, uint32_t obj, uint32_t lr) {
+    const char* kind; uint32_t lr; std::chrono::steady_clock::time_point t0;
+    WaitScope(const char* k, uint32_t obj, uint32_t l) : kind(k), lr(l), t0(std::chrono::steady_clock::now()) {
         if (t_self) { t_self->waitObj = obj; t_self->waitLr = lr; t_self->waitKind = kind; }
     }
-    ~WaitScope() { if (t_self) t_self->waitKind = nullptr; }
+    ~WaitScope() {
+        if (t_self) t_self->waitKind = nullptr;
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+        cafe::waitProfileAdd(kind, t_self ? t_self->addr : 0, lr, uint64_t(ns));
+    }
 };
 #define WAIT_SCOPE(kind, obj) WaitScope _ws(kind, obj, ctx.lr)
 

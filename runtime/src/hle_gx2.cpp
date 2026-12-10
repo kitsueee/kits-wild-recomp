@@ -318,6 +318,16 @@ void __GX2NotifyEvent(GX2CallbackEventType type) {
 }
 
 namespace {
+// times a GX2 wait for the wait profile, attributed to the guest caller
+struct Gx2Wait {
+    const char* kind; std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    explicit Gx2Wait(const char* k) : kind(k) {}
+    ~Gx2Wait() {
+        auto* c = cafe::currentGuestContext();
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+        cafe::waitProfileAdd(kind, 0, c ? c->lr : 0, uint64_t(ns));
+    }
+};
 void waitHeadlessVsync() {
     using namespace std::chrono;
     static auto next = steady_clock::now();
@@ -373,6 +383,7 @@ static void fpsCapWait() {
 
 static void GX2WaitForFlip();
 static void GX2SwapScanBuffers() {
+    Gx2Wait pw("SwapScanBuf");
     fpsCapWait();
     // like Cemu: GX2GetSwapStatus reports the CPU time of the last swap request as both the last
     // flip and the last vsync time. BotW paces itself from these; reporting the real vsync/flip
@@ -398,6 +409,7 @@ static void GX2GetSwapStatus(uint32be* swapCount, uint32be* flipCount, uint64be*
     if (lastVsync) *lastVsync = s_lastSwapTime.load();
 }
 static void GX2WaitForVsync() {
+    Gx2Wait pw("WaitForVsync");
     if (!cafe::g_rendererEnabled) { waitHeadlessVsync(); return; }
     std::unique_lock<std::mutex> lk(s_eventMutex);
     uint64 start = s_vsyncCount;
@@ -405,12 +417,13 @@ static void GX2WaitForVsync() {
 }
 static void GX2WaitForFlip() {
     if (flipRequests() == flipExecutes()) return;
+    Gx2Wait pw("WaitForFlip");
     if (!cafe::g_rendererEnabled) return;
     std::unique_lock<std::mutex> lk(s_eventMutex);
     uint64 start = s_flipEventCount;
     s_eventCv.wait_for(lk, std::chrono::milliseconds(50), [&] { return s_flipEventCount != start; });
 }
-static void GX2DrawDone() { GX2::GX2Command_Flush(0, false); cafe::gpuWaitIdle(); }
+static void GX2DrawDone() { Gx2Wait pw("DrawDone"); GX2::GX2Command_Flush(0, false); cafe::gpuWaitIdle(); }
 static void GX2Flush() { GX2::GX2Command_Flush(0, false); }
 // GX2SetGPUFence (from Cemu's GX2_Event.cpp, MPL-2.0): makes the GPU wait until (*fence & mask) compares
 // true against value. The game uses it to hold the GPU back until the CPU has finished writing data
