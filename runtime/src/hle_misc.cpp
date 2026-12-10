@@ -275,6 +275,26 @@ void cameraPitchProbe() {
     }
     log(Log::Info, "camera pitch: %d values follow the tilt (controller %08X, target y %g)", shown, ctl, f(ctl + 1984));
 }
+// Ease-back probe (CAFE_STICK_PROBE=camease, F7): tilt the camera up with the stick, let go, and watch which
+// functions write the orientation quaternions and an eye copy while the game eases the camera back to center.
+void cameraEaseProbe() {
+    using namespace std::chrono_literals;
+    cafe::hookCaptureStart();
+    std::this_thread::sleep_for(200ms);
+    const cafe::HookCapture* caps = nullptr;
+    int nc = cafe::hookCaptureStop(&caps);
+    uint32_t ctl = 0;
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x02C07C84) ctl = caps[i].r[0];
+    if (!ctl) { log(Log::Info, "camera ease: controller update not seen"); return; }
+    g_probeRy = 1.0f; g_pitchProbe = true;
+    std::this_thread::sleep_for(700ms);
+    g_probeRy = 0.0f;   // let go: the game now eases the camera back
+    std::this_thread::sleep_for(100ms);
+    log(Log::Info, "camera ease: watching the orientation and eye of controller %08X while it eases back", ctl);
+    cafe::watchStart({ctl + 5344, ctl + 5352, ctl + 5360, ctl + 5368, ctl + 652, ctl + 656, ctl + 3984}, 4);
+    std::this_thread::sleep_for(4500ms);
+    g_pitchProbe = false;
+}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
@@ -282,6 +302,7 @@ void stickProbeScanNow() {
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch") { std::thread([] { cameraPitchProbe(); }).detach(); return; }
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "camease") { std::thread([] { cameraEaseProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") {
         // first F7: calibrate (the camera turns right, then left, by itself), then every F7 turns it 30 degrees
         if (!g_kickCalibrated && !g_kickCalibrating) std::thread([] { cameraKickCalibrate(); }).detach();

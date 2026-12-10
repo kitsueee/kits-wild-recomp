@@ -301,7 +301,7 @@ bool mouseLookPitchStick(float& ry) {
     if (!g_mouseOn || !g_pitchValid.load() || !mouseLookCaptured()) return false;
     const float err = g_pitchGame.load() - g_pitchTarget.load();   // >0: eye too high -> look up -> stick up
     if (std::fabs(err) < 0.25f) { ry = 0.0f; return true; }
-    float v = err * 0.25f;
+    float v = err * 0.12f;
     v = std::fmin(std::fmax(v, -1.0f), 1.0f);
     if (std::fabs(v) < 0.2f) v = v < 0 ? -0.2f : 0.2f;   // past the stick dead zone so small corrections still move
     ry = v;
@@ -348,9 +348,7 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                     g_pitchGame = game;
                     g_pitchTarget = target;
                     g_pitchValid = true;
-                    // show the target right away; the stick steering (VPADRead) brings the game's own state there,
-                    // so this direct correction shrinks to nothing instead of being eased back
-                    if (std::fabs(game - target) > 0.01f) cameraPitchBy(base, ctl, game - target);
+
                 } else {
                     g_pitchValid = false;
                 }
