@@ -2364,7 +2364,10 @@ void VulkanRenderer::SubmitCommandBuffer(VkSemaphore signalSemaphore, VkSemaphor
 	occlusionQuery_notifyBeginCommandBuffer();
 
 	m_recordedDrawcalls = 0;
-	m_submitThreshold = 300;
+	// recomp: in direct memory mode the game waits for the real GPU at the end of each frame, so hand work to the
+	// GPU in smaller pieces: less is still queued when the game waits. CAFE_SUBMIT_DRAWS overrides (default 300/100).
+	static const uint32 s_submitDraws = [] { const char* e = getenv("CAFE_SUBMIT_DRAWS"); return e ? (uint32)std::max(1, atoi(e)) : 0u; }();
+	m_submitThreshold = s_submitDraws ? s_submitDraws : (m_useHostMemoryForCache ? 100 : 300);
 	m_submitOnIdle = false;
 }
 
