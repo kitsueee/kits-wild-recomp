@@ -1,5 +1,6 @@
 // settings.ini: simple "key = value" file with [sections] and ';' or '#' comments.
 #include "settings.h"
+#include "controls.h"
 
 #include <chrono>
 #include <cstdio>
@@ -99,9 +100,9 @@ std::string serialize(const UserSettings& s) {
          "; 0 = stereo, 1 = 5.1 surround, 2 = mono. Takes effect after a restart.\n"
          "channels = " << s.audio.channels << "\n\n";
     o << "[mouse]\n"
-         "; Shooter-style mouse look: the camera turns by exactly the mouse movement (raw input, no acceleration).\n"
+         "; Mouse look: the camera turns by exactly the mouse movement (raw input, no acceleration).\n"
          "enabled = " << b(s.mouse.enabled) << "\n"
-         "; Sensitivity on the usual PC-shooter scale: degrees per mouse count = 0.022 x sensitivity\n"
+         "; Sensitivity: degrees per mouse count = 0.022 x sensitivity\n"
          "sensitivity = " << fmtf(s.mouse.sensitivity) << "\n"
          "invert_x = " << b(s.mouse.invertX) << "\n"
          "invert_y = " << b(s.mouse.invertY) << "\n\n";
@@ -114,6 +115,16 @@ std::string serialize(const UserSettings& s) {
          "; Set to a save folder (e.g. Cemu's mlc01/usr/save/00050000/101c9400) to copy it into ./save on the next\n"
          "; start. Current saves are moved to save_backup_<date>_<time> first. Cleared after importing.\n"
          "import_save = " << s.game.importSave << "\n\n";
+    o << "[controls]\n"
+         "; Keyboard and mouse bindings: <action> = <input>, <input>. Inputs are key names (E, Space, Left Shift, Tab,\n"
+         "; F1..F12, Up, Keypad 0, ...) or Mouse Left / Mouse Right / Mouse Middle / Mouse 4 / Mouse 5.\n"
+         "; Easiest to change in the game: F1 > Controls. Controllers use their own fixed layout.\n";
+    {
+        auto binds = s.binds.size() == size_t(kPadActionCount) ? s.binds : defaultBindings();
+        for (int i = 0; i < kPadActionCount; i++)
+            o << padActionInfo(i).key << " = " << formatInputs(binds[i]) << "\n";
+        o << "\n";
+    }
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
          "; Mods are applied when the game starts.\n";
@@ -154,6 +165,14 @@ void parse(const std::string& text, UserSettings& out) {
                 m.enabled = !(state == "off" || state == "false" || state == "0");
                 if (!m.folder.empty()) mods.push_back(m);
             }
+            continue;
+        }
+        if (section == "controls") {   // key names like "Semicolon" are spelled out, so no comment stripping issues
+            for (int i = 0; i < kPadActionCount; i++)
+                if (key == padActionInfo(i).key) {
+                    if (out.binds.size() != size_t(kPadActionCount)) out.binds = defaultBindings();
+                    out.binds[i] = parseInputs(val);
+                }
             continue;
         }
         if (section == "game") {   // paths may contain ';' or '#'

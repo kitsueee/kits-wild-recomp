@@ -154,7 +154,7 @@ The project went from nothing to the recompiled game booting and rendering into 
 - Next: recompiling with the patches applied (cave code translated as extra functions, game functions split at the jump-back points, system calls connected to the runtime), then lifting the 30 fps cap.
 
 ### Mouse look (first version: left/right)
-- **Shooter-style mouse look** (Settings > Mouse, off by default). While you play, the cursor is captured and raw mouse movement (no Windows acceleration) turns the camera left and right by exactly `0.022 x sensitivity` degrees per mouse count, the usual PC-shooter scale. The page also shows cm per full turn at 400/800/1600 DPI. The mouse is released for the settings menu and when the window loses focus. Movement made while the game isn't updating the camera (pause menu, loading) is dropped rather than applied all at once later.
+- **Mouse look** (Settings > Mouse, off by default). While you play, the cursor is captured and raw mouse movement (no Windows acceleration) turns the camera left and right by exactly `0.022 x sensitivity` degrees per mouse count. The page also shows cm per full turn at 400/800/1600 DPI. The mouse is released for the settings menu and when the window loses focus. Movement made while the game isn't updating the camera (pause menu, loading) is dropped rather than applied all at once later.
 - **How it works.** An entry hook on the camera controller's update (`02C07C84`, listed in `hooks.txt`) runs every frame. Each eye-position copy in the controller is turned around the orbit target (Link), and each stored facing direction is turned in place by the frame's mouse angle. A turn test confirmed that the game keeps the new angle and that the view stays correct. The right stick still works alongside the mouse.
 - The investigation tools used to find all this are still in the runtime: the stick probe (`CAFE_STICK_PROBE=1/camera/camobj/camkick`, F7) and memory watchpoints.
 - **Up/down:** the game keeps its own up/down angle and eases it back toward the middle. Writing the angle directly didn't hold, in any of four tries: eye copies, then the facing matrix, then the orientation quaternions, then direct writes on top of the steering.
@@ -247,7 +247,7 @@ The project went from nothing to the recompiled game booting and rendering into 
    - Take the draw-time settings (vertex layout, render target formats) from the local shader cache.
    - Translate the programs into the local cache on first launch.
 
-3. **Shooter-style mouse look** (1-2 sessions; requested): the camera turns by exactly the mouse's movement, like a PC first-person shooter.
+3. **Mouse look** (1-2 sessions; requested): the camera turns by exactly the mouse's movement.
    - Raw mouse input (GLFW raw motion), with no Windows pointer acceleration.
    - A fixed angle per mouse count, so the same hand movement always gives the same turn, at any frame rate.
    - Mouse movement is written straight into the camera's yaw/pitch, as code inserted at recompile time in the game's camera update. This applies to the normal camera and to bow/scope aiming.

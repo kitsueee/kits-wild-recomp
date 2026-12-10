@@ -12,12 +12,12 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
-Current state: the game boots straight to the title screen and runs in a Vulkan window, with sound, controller/keyboard input and shooter-style mouse look. Work is now on getting in-game rendering fully correct and on high frame rates.
+Current state: the game boots straight to the title screen and runs in a Vulkan window, with sound, controller/keyboard input and 1:1 mouse look. Work is now on getting in-game rendering fully correct and on high frame rates.
 
 What works today:
 - **Graphics:** Cemu's renderer on Vulkan, internal resolution up to 4K, fast pipeline compiling, colour adjustments, optional FPS/draw-call overlay.
 - **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
-- **Input:** controllers (by button label), keyboard, and shooter-style mouse look (exact 1:1 in both directions).
+- **Input:** controllers (by button label), rebindable keyboard and mouse buttons, and 1:1 mouse look in both directions.
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
 - **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
@@ -92,7 +92,7 @@ What works today:
 - [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
 - [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
 - [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
-- [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
+- [x] Mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [x] Instant 1:1 up/down: the mouse sets the camera's own pitch angle directly
 - [ ] Mouse look checked in special camera modes (aiming, gliding, horse)
@@ -137,17 +137,25 @@ What works today:
 
 The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and others) maps by button label: A is A, B is B, and so on. LB/RB are L/R, the triggers are ZL/ZR, View/Select is −, Menu/Start is +.
 
-| GamePad | Keyboard |
+Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved in `settings.ini` `[controls]`). Defaults:
+
+| What (GamePad button) | Default keys |
 |---|---|
-| Left stick | W A S D |
-| Right stick | I J K L |
-| D-pad | Arrow keys |
-| A / B | Enter / Backspace |
-| X / Y | X / Y |
-| L / R | Q / E |
-| ZL / ZR | 1 / 3 |
-| + / − | P / M |
-| Stick clicks (L / R) | F / H |
+| Move (left stick) | W A S D |
+| Camera (right stick) | Mouse (with mouse look on), or I J K L |
+| Attack (Y) | Left mouse button |
+| Lock on, shield (ZL) | Right mouse button |
+| Draw and aim the bow (ZR) | Middle mouse button, F |
+| Interact, pick up, talk (A) | E, Enter |
+| Sprint, cancel (B) | Left Shift, Backspace |
+| Jump (X) | Space |
+| Use rune (L) | Q |
+| Throw weapon (R) | R |
+| Inventory and pause (+) | Tab |
+| Map (−) | M |
+| Choose rune / weapon / shield, whistle (D-pad up / right / left / down) | 1 / 2 / 3 / 4, or arrow keys |
+| Crouch (left stick click) | Left Ctrl, C |
+| Right stick click | V |
 
 Input is ignored while the game window isn't focused.
 

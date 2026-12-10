@@ -6,6 +6,8 @@
 // the control on the right.
 #include "Common/precompiled.h"
 #include "settings.h"
+#include "controls.h"
+#include <GLFW/glfw3.h>
 #include "runtime.h"
 #include "config/CemuConfig.h"
 #include "WindowSystem.h"
@@ -74,6 +76,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
     const auto &da = a.display, &db = b.display;
     const auto &ca = a.color, &cb = b.color;
     if (a.game.base != b.game.base || a.game.update != b.game.update || a.game.dlc != b.game.dlc || a.game.importSave != b.game.importSave) return false;
+    if (a.binds != b.binds) return false;
     if (a.mods.size() != b.mods.size()) return false;
     for (size_t i = 0; i < a.mods.size(); i++)
         if (a.mods[i].folder != b.mods[i].folder || a.mods[i].enabled != b.mods[i].enabled) return false;
@@ -485,12 +488,12 @@ void pageMods(UserSettings& n) {
 }
 
 void pageMouse(UserSettings& n) {
-    pageHeader("Mouse", "Shooter-style mouse look: the camera turns by exactly how far you move the mouse, with no acceleration or smoothing.");
+    pageHeader("Mouse", "Mouse look: the camera turns by exactly how far you move the mouse, with no acceleration or smoothing.");
     rowBegin("Mouse look", "While playing, the cursor is hidden and the mouse turns the camera. F1 or switching windows releases it.");
     toggle("ml", &n.mouse.enabled);
     rowEnd();
     ImGui::BeginDisabled(!n.mouse.enabled);
-    rowBegin("Sensitivity", "Same scale as most PC shooters (0.022 degrees per count x this value), so you can copy your usual setting.");
+    rowBegin("Sensitivity", "0.022 degrees per mouse count x this value.");
     {
         ImGui::PushID("sens");
         ImGui::SetNextItemWidth(g_controlWidth);
@@ -556,40 +559,68 @@ void pageAudio(UserSettings& n, const UserSettings& atStart) {
     }
 }
 
-void pageControls() {
-    pageHeader("Controls", "Keyboard and the first connected controller work at the same time. Rebinding is coming later.");
+void pageControls(UserSettings& n) {
+    pageHeader("Controls", "Keyboard and mouse buttons can be rebound. Controllers use their usual layout by button label.");
+    if (n.binds.size() != size_t(cafe::kPadActionCount)) n.binds = cafe::defaultBindings();
+    static int s_capturing = -1;   // action waiting for a key
+    if (s_capturing >= 0) {
+        int code = cafe::bindCaptureTake();
+        if (code >= 0) {
+            if (code != GLFW_KEY_ESCAPE) {
+                auto& v = n.binds[s_capturing];
+                if (std::find(v.begin(), v.end(), code) == v.end()) v.push_back(code);
+            }
+            s_capturing = -1;
+        } else if (!cafe::bindCaptureActive()) {
+            s_capturing = -1;
+        }
+    }
+    if (pillButton("Reset all to defaults")) { n.binds = cafe::defaultBindings(); cafe::bindCaptureCancel(); s_capturing = -1; }
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+    ImGui::TextUnformatted(s_capturing >= 0 ? "Press a key or mouse button (Escape cancels)..." : "Add a key with +, remove all with x.");
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, 4 * g_scale));
+
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX;
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10 * g_scale, 7 * g_scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10 * g_scale, 5 * g_scale));
     if (ImGui::BeginTable("bindings", 3, flags)) {
-        ImGui::TableSetupColumn("GAMEPAD");
-        ImGui::TableSetupColumn("KEYBOARD");
-        ImGui::TableSetupColumn("CONTROLLER");
+        ImGui::TableSetupColumn("ACTION", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+        ImGui::TableSetupColumn("KEYS", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 70 * g_scale);
         ImGui::PushFont(g_fonts.small);
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kAccent));
         ImGui::TableHeadersRow();
         ImGui::PopStyleColor();
         ImGui::PopFont();
-        const char* rows[][3] = {
-            {"Move", "W A S D", "Left stick"}, {"Camera", "I J K L", "Right stick"},
-            {"A", "Enter", "A / Cross"}, {"B", "Backspace", "B / Circle"},
-            {"X", "X", "X / Square"}, {"Y", "Y", "Y / Triangle"},
-            {"L / R", "Q / E", "LB / RB"}, {"ZL / ZR", "1 / 3", "LT / RT"},
-            {"+  (menu)", "P", "Start"}, {"-  (map)", "M", "Back / View"},
-            {"Left stick click", "F", "Left stick click"}, {"Right stick click", "H", "Right stick click"},
-            {"D-pad", "Arrow keys", "D-pad"},
-            {"Settings", "F1", ""}, {"Fullscreen", "F11", ""},
-        };
-        for (auto& r : rows) {
+        for (int i = 0; i < cafe::kPadActionCount; i++) {
+            const auto& info = cafe::padActionInfo(i);
+            ImGui::PushID(i);
             ImGui::TableNextRow();
-            for (int c = 0; c < 3; c++) {
-                ImGui::TableSetColumnIndex(c);
-                if (c == 0) ImGui::TextUnformatted(r[c]);
-                else { ImGui::PushStyleColor(ImGuiCol_Text, kTextDim); ImGui::TextUnformatted(r[c]); ImGui::PopStyleColor(); }
-            }
+            ImGui::TableSetColumnIndex(0);
+            ImGui::Text("%s", info.gameUse);
+            ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+            ImGui::SameLine();
+            ImGui::Text("(%s)", info.label);
+            ImGui::PopStyleColor();
+            ImGui::TableSetColumnIndex(1);
+            if (s_capturing == i) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), "press a key...");
+            else if (n.binds[i].empty()) { ImGui::PushStyleColor(ImGuiCol_Text, kTextDim); ImGui::TextUnformatted("none"); ImGui::PopStyleColor(); }
+            else ImGui::TextUnformatted(cafe::formatInputs(n.binds[i]).c_str());
+            ImGui::TableSetColumnIndex(2);
+            if (ImGui::SmallButton("+")) { s_capturing = i; cafe::bindCaptureStart(); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) n.binds[i].clear();
+            ImGui::PopID();
         }
         ImGui::EndTable();
     }
     ImGui::PopStyleVar();
+    ImGui::Dummy(ImVec2(0, 8 * g_scale));
+    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+    ImGui::TextWrapped("Fixed keys: F1 settings, F11 fullscreen. The mouse turns the camera when mouse look is on (Mouse page). "
+                       "Mouse buttons only act while the game has the mouse (menu closed, window focused).");
+    ImGui::PopStyleColor();
 }
 
 void pageAbout(UserSettings& n) {
@@ -755,7 +786,7 @@ void settingsUiRender() {
             case kMods: pageMods(n); break;
             case kOverlay: pageOverlay(n); break;
             case kAudio: pageAudio(n, s_atStart); break;
-            case kControls: pageControls(); break;
+            case kControls: pageControls(n); break;
             case kAbout: pageAbout(n); break;
             }
             ImGui::PopItemWidth();

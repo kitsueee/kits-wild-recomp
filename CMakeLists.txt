@@ -64,6 +64,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/gpu_capture.cpp
   runtime/src/settings.cpp
   runtime/src/game_paths.cpp
+  runtime/src/controls.cpp
   runtime/src/h264_glue.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp

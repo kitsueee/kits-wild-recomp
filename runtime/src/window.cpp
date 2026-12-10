@@ -1,9 +1,11 @@
+#include <cstring>
 // Main window (GLFW) behind Cemu's WindowSystem interface, which the Vulkan renderer uses
 // for its surface, sizes and a few key states.
 #include "Common/precompiled.h"
 #include "runtime.h"
 #include "WindowSystem.h"
 #include "settings.h"
+#include "controls.h"
 #include <chrono>
 #include <mutex>
 
@@ -211,18 +213,56 @@ float deadzone(float v) { return std::fabs(v) < 0.15f ? 0.0f : std::clamp(v, -1.
 void samplePad() {
     cafe::PadState p;
     auto key = [](int k) { return glfwGetKey(g_window, k) == GLFW_PRESS; };
-    // keyboard (see README for the layout)
-    struct { int key; uint32_t bit; } keys[] = {
-        {GLFW_KEY_ENTER, VPAD_A}, {GLFW_KEY_BACKSPACE, VPAD_B}, {GLFW_KEY_X, VPAD_X}, {GLFW_KEY_Y, VPAD_Y},
-        {GLFW_KEY_UP, VPAD_UP}, {GLFW_KEY_DOWN, VPAD_DOWN}, {GLFW_KEY_LEFT, VPAD_LEFT}, {GLFW_KEY_RIGHT, VPAD_RIGHT},
-        {GLFW_KEY_Q, VPAD_L}, {GLFW_KEY_E, VPAD_R}, {GLFW_KEY_1, VPAD_ZL}, {GLFW_KEY_3, VPAD_ZR},
-        {GLFW_KEY_P, VPAD_PLUS}, {GLFW_KEY_M, VPAD_MINUS}, {GLFW_KEY_F, VPAD_STICK_L}, {GLFW_KEY_H, VPAD_STICK_R},
+    // keyboard and mouse buttons, through the bindings in settings.ini [controls] (F1 > Controls)
+    static std::vector<std::vector<int>> s_binds = cafe::defaultBindings();
+    static auto s_bindsAt = std::chrono::steady_clock::time_point{};
+    if (auto now = std::chrono::steady_clock::now(); now - s_bindsAt > std::chrono::milliseconds(250)) {
+        s_bindsAt = now;
+        auto b = cafe::settingsGet().binds;
+        s_binds = b.size() == size_t(cafe::kPadActionCount) ? b : cafe::defaultBindings();
+    }
+    const bool mouseButtonsLive = cafe::mouseLookCaptured();   // only while the game has the mouse
+    auto down = [&](int code) {
+        if (code >= cafe::kMouseButtonBase)
+            return mouseButtonsLive && glfwGetMouseButton(g_window, code - cafe::kMouseButtonBase) == GLFW_PRESS;
+        return code >= 0 && glfwGetKey(g_window, code) == GLFW_PRESS;
     };
-    for (auto& k : keys) if (key(k.key)) p.buttons |= k.bit;
-    p.lx = float(key(GLFW_KEY_D)) - float(key(GLFW_KEY_A));
-    p.ly = float(key(GLFW_KEY_W)) - float(key(GLFW_KEY_S));
-    p.rx = float(key(GLFW_KEY_L)) - float(key(GLFW_KEY_J));
-    p.ry = float(key(GLFW_KEY_I)) - float(key(GLFW_KEY_K));
+    auto held = [&](cafe::PadAction a) {
+        for (int c : s_binds[int(a)]) if (down(c)) return true;
+        return false;
+    };
+    using PA = cafe::PadAction;
+    const struct { PA a; uint32_t bit; } buttonActions[] = {
+        {PA::A, VPAD_A}, {PA::B, VPAD_B}, {PA::X, VPAD_X}, {PA::Y, VPAD_Y}, {PA::L, VPAD_L}, {PA::R, VPAD_R},
+        {PA::ZL, VPAD_ZL}, {PA::ZR, VPAD_ZR}, {PA::Plus, VPAD_PLUS}, {PA::Minus, VPAD_MINUS},
+        {PA::DpadUp, VPAD_UP}, {PA::DpadDown, VPAD_DOWN}, {PA::DpadLeft, VPAD_LEFT}, {PA::DpadRight, VPAD_RIGHT},
+        {PA::LeftStickClick, VPAD_STICK_L}, {PA::RightStickClick, VPAD_STICK_R},
+    };
+    for (auto& b : buttonActions) if (held(b.a)) p.buttons |= b.bit;
+    p.lx = float(held(PA::MoveRight)) - float(held(PA::MoveLeft));
+    p.ly = float(held(PA::MoveUp)) - float(held(PA::MoveDown));
+    p.rx = float(held(PA::CameraRight)) - float(held(PA::CameraLeft));
+    p.ry = float(held(PA::CameraUp)) - float(held(PA::CameraDown));
+    // menu "press a key": report the next newly pressed key or mouse button. The previous state is tracked all
+    // the time, so a click that started the capture doesn't count as the new binding.
+    {
+        static bool s_prev[GLFW_KEY_LAST + 1 + 8] = {};
+        bool now[GLFW_KEY_LAST + 1 + 8] = {};
+        const bool active = cafe::bindCaptureActive();
+        if (active) {
+            for (int k = GLFW_KEY_SPACE; k <= GLFW_KEY_LAST; k++) now[k] = glfwGetKey(g_window, k) == GLFW_PRESS;
+            for (int m = 0; m < 8; m++) now[GLFW_KEY_LAST + 1 + m] = glfwGetMouseButton(g_window, m) == GLFW_PRESS;
+            for (int k = GLFW_KEY_SPACE; k <= GLFW_KEY_LAST + 8; k++)
+                if (now[k] && !s_prev[k]) {
+                    cafe::bindCaptureReport(k > GLFW_KEY_LAST ? cafe::kMouseButtonBase + (k - GLFW_KEY_LAST - 1) : k);
+                    break;
+                }
+        } else {
+            // cheap while not capturing: only the mouse buttons matter for "started by a click"
+            for (int m = 0; m < 8; m++) now[GLFW_KEY_LAST + 1 + m] = glfwGetMouseButton(g_window, m) == GLFW_PRESS;
+        }
+        memcpy(s_prev, now, sizeof now);
+    }
     // first controller with a gamepad mapping (Xbox, PlayStation, Switch Pro, ...), by button label
     for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) {
         GLFWgamepadstate gs;

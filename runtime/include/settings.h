@@ -46,8 +46,8 @@ struct AudioSettings {
 };
 
 struct MouseSettings {
-    bool  enabled = false;      // shooter-style mouse look (camera turns by exactly the mouse movement)
-    float sensitivity = 2.0f;   // x 0.022 degrees per mouse count (the common PC-shooter scale)
+    bool  enabled = false;      // mouse look (camera turns by exactly the mouse movement)
+    float sensitivity = 2.0f;   // x 0.022 degrees per mouse count
     bool  invertX = false;
     bool  invertY = false;
 };
@@ -83,6 +83,7 @@ struct UserSettings {
     AudioSettings audio;
     MouseSettings mouse;
     std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
+    std::vector<std::vector<int>> binds;   // keyboard/mouse inputs per PadAction (controls.h); empty = defaults
 };
 
 // Internal resolution presets (index = GraphicsSettings::resolution)
