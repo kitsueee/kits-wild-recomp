@@ -201,7 +201,7 @@ target_link_libraries(cafe_patches PUBLIC fmt::fmt-header-only glm::glm)   # pre
 if(Boost_FOUND)
   target_include_directories(cafe_patches PUBLIC ${Boost_INCLUDE_DIRS})
 else()
-  target_link_libraries(cafe_patches PUBLIC Boost::container Boost::nowide Boost::algorithm Boost::predef)
+  target_link_libraries(cafe_patches PUBLIC Boost::container Boost::nowide Boost::algorithm Boost::predef Boost::static_string)
 endif()
 if(WIN32)
   target_compile_definitions(cafe_patches PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
