@@ -93,7 +93,27 @@ constexpr uint32_t kEyeOffsets[] = {652, 664, 676, 688, 700, 712, 724, 736, 1360
 constexpr uint32_t kControllerSize = 0x2000;
 
 // Facing directions in the controller that turned with the camera in the probe runs: (x, z) pairs 8 bytes apart.
-constexpr uint32_t kDirOffsets[] = {504, 536, 3948, 3960, 3972, 5248, 5272, 5348, 5364, 6336, 6360, 6436, 6452};
+constexpr uint32_t kDirOffsets[] = {504, 536, 3948, 3960, 3972, 5248, 5272, 6336, 6360};
+// Camera orientation quaternions (x, y, z, w): current and target, plus the duplicate block 1088 bytes later.
+// The pitch probe showed them tilting about the camera's own x axis by the same angle as the eye.
+constexpr uint32_t kQuatOffsets[] = {5344, 5360, 6432, 6448};
+
+bool readQuat(uint8_t* base, uint32_t p, float q[4]) {
+    for (int i = 0; i < 4; i++) q[i] = rdf(base, p + i * 4);
+    float n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+    return std::isfinite(n) && std::fabs(n - 1.0f) < 0.05f;
+}
+void writeQuat(uint8_t* base, uint32_t p, float q[4]) {
+    float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int i = 0; i < 4; i++) wrf(base, p + i * 4, q[i] / n);
+}
+// q = a * b (Hamilton product, (x, y, z, w))
+void quatMul(const float a[4], const float b[4], float out[4]) {
+    out[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+    out[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+    out[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+    out[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+}
 
 // Is this really the gameplay camera controller with the layout we mapped? (02C07C84 also runs for other
 // cameras, e.g. on the title screen.) Checked before every write, so nothing is touched otherwise.
@@ -128,6 +148,52 @@ void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
         if (l < 0.0025f || l > 1.1f) continue;   // only real direction components
         wrf(base, p, x * c + z * s);
         wrf(base, p + 8, -x * s + z * c);
+    }
+    // orientation quaternions: q' = yaw(a) * q
+    const float yq[4] = {0.0f, std::sin(a * 0.5f), 0.0f, std::cos(a * 0.5f)};
+    for (uint32_t off : kQuatOffsets) {
+        float q[4], r[4];
+        if (!readQuat(base, ctl + off, q)) continue;
+        quatMul(yq, q, r);
+        writeQuat(base, ctl + off, r);
+    }
+}
+
+// Tilt by an angle (positive = look up): quaternions rotate about the camera's own x axis (q' = q * pitch),
+// and the eye copies move the opposite way in elevation around the target, as the game does for the stick.
+constexpr float kPiT = 3.14159265f;
+void cameraPitchBy(uint8_t* base, uint32_t ctl, float degrees) {
+    if (!looksLikeOrbitController(base, ctl)) return;
+    const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
+    // keep the elevation within -70..80 degrees (eye below/above the target)
+    {
+        float dx = rdf(base, ctl + 652) - tx, dy = rdf(base, ctl + 656) - ty, dz = rdf(base, ctl + 660) - tz;
+        float e = std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * 180.0f / kPiT;   // eye elevation
+        float e2 = std::fmin(std::fmax(e - degrees, -70.0f), 80.0f);              // looking up lowers the eye
+        degrees = e - e2;
+        if (std::fabs(degrees) < 1e-6f) return;
+    }
+    const float a = degrees * kPiT / 180.0f;
+    const float pq[4] = {std::sin(a * 0.5f), 0.0f, 0.0f, std::cos(a * 0.5f)};
+    for (uint32_t off : kQuatOffsets) {
+        float q[4], r[4];
+        if (!readQuat(base, ctl + off, q)) continue;
+        quatMul(q, pq, r);
+        writeQuat(base, ctl + off, r);
+    }
+    for (uint32_t off : kEyeOffsets) {
+        const uint32_t px = ctl + off, py = px + 4, pz = px + 8;
+        float x = rdf(base, px), y = rdf(base, py), z = rdf(base, pz);
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+        float dx = x - tx, dy = y - ty, dz = z - tz;
+        if (std::fabs(dx) > 80 || std::fabs(dz) > 80 || std::fabs(dy) > 80) continue;
+        float h = std::sqrt(dx * dx + dz * dz), r = std::sqrt(h * h + dy * dy);
+        if (h < 1e-3f || r < 1e-3f) continue;
+        float e = std::atan2(dy, h) - a;
+        float nh = r * std::cos(e);
+        wrf(base, px, tx + dx / h * nh);
+        wrf(base, py, ty + r * std::sin(e));
+        wrf(base, pz, tz + dz / h * nh);
     }
 }
 
@@ -253,10 +319,10 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                 if (s_mouse.invertX) deg = -deg;
                 cameraTurn(base, ctx.r[3], deg);
             }
-            {
-                float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
+            if (dy != 0.0f) {
+                float deg = -dy * cafe::mouseDegreesPerCount(s_mouse);   // mouse up (dy < 0) = look up
                 if (s_mouse.invertY) deg = -deg;
-                cameraQueuePitch(deg);                                   // applied in 02C0747C, later in this update
+                cameraPitchBy(base, ctx.r[3], deg);
             }
         }
         g_mouseOn = s_mouse.enabled;
