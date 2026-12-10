@@ -213,7 +213,7 @@ else()
 endif()
 target_link_libraries(cafe-recomp PRIVATE cafe_patches)
 add_executable(cafe-patchcheck recompiler/src/patchcheck_main.cpp)
-target_link_libraries(cafe-patchcheck PRIVATE cafe_patches)
+target_link_libraries(cafe-patchcheck PRIVATE cafe_patches cafe_analyse)
 
 if(MSVC)
   set_source_files_properties(${CEMU_ALL_SOURCES} PROPERTIES COMPILE_OPTIONS "/FICommon/precompiled.h;-Wno-everything")

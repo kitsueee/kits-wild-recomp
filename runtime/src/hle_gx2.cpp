@@ -18,6 +18,8 @@
 #include <deque>
 #include <chrono>
 #include <thread>
+#include <cstring>
+#include "settings.h"
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 #include "Cafe/OS/libs/gx2/GX2_Surface_Copy.h"
 #include "Cafe/OS/libs/gx2/GX2_Query.h"
@@ -343,8 +345,35 @@ static void GX2CopyColorBufferToScanBuffer(GX2ColorBuffer* colorBuffer, uint32 s
     gx2WriteGather_submitU32AsBE((uint32)colorBuffer->surface.format.value());
     gx2WriteGather_submitU32AsBE(scanTarget);
 }
+extern const char* const PPCPatchPacks[];   // ppc_patches.cpp: patch packs applied at recompile time
+
+bool cafe::fpsPatchActive() {
+    static const bool active = [] {
+        for (auto* p = PPCPatchPacks; *p; p++) if (strstr(*p, "FPS++")) return true;
+        return false;
+    }();
+    return active;
+}
+
+// Frame rate cap from the settings (display.fps_limit), only with FPS++: it measures real frame times, so the
+// game keeps its speed whatever the cap is.
+static void fpsCapWait() {
+    using namespace std::chrono;
+    static steady_clock::time_point next{};
+    if (!cafe::fpsPatchActive()) return;
+    static int s_check = 0, s_limit = 0;
+    if ((s_check++ & 31) == 0) s_limit = cafe::settingsGet().display.fpsLimit;
+    if (s_limit <= 0) { next = {}; return; }
+    const auto period = nanoseconds(1000000000ll / s_limit);
+    auto now = steady_clock::now();
+    if (next.time_since_epoch().count() == 0 || next < now - period * 4) next = now;
+    if (next > now) std::this_thread::sleep_until(next);
+    next += period;
+}
+
 static void GX2WaitForFlip();
 static void GX2SwapScanBuffers() {
+    fpsCapWait();
     // like Cemu: GX2GetSwapStatus reports the CPU time of the last swap request as both the last
     // flip and the last vsync time. BotW paces itself from these; reporting the real vsync/flip
     // times instead made it skip its second vsync wait and run at double speed.

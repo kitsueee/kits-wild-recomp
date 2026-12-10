@@ -52,6 +52,8 @@ std::string serialize(const UserSettings& s) {
          "fullscreen = " << b(s.display.fullscreen) << "\n"
          "; 0 = off (no frame limit from the monitor), 1 = on, 2 = mailbox (on, lower latency)\n"
          "vsync = " << s.display.vsync << "\n"
+         "; Frame rate cap when the game was recompiled with FPS++ (0 = none). Without FPS++ the game runs at 30.\n"
+         "fps_limit = " << s.display.fpsLimit << "\n"
          "; Filter when the image is scaled up / down to the window: 0 bilinear, 1 bicubic, 2 bicubic hermite, 3 nearest (sharp pixels)\n"
          "upscale_filter = " << s.display.upscaleFilter << "\n"
          "downscale_filter = " << s.display.downscaleFilter << "\n"
@@ -172,6 +174,7 @@ void parse(const std::string& text, UserSettings& out) {
     UserSettings s;
     s.display.fullscreen      = getb("display.fullscreen", false);
     s.display.vsync           = geti("display.vsync", 1, 0, 2);
+    s.display.fpsLimit        = geti("display.fps_limit", 0, 0, 1000);
     s.display.upscaleFilter   = geti("display.upscale_filter", 1, 0, 3);
     s.display.downscaleFilter = geti("display.downscale_filter", 0, 0, 3);
     s.display.stretch         = getb("display.stretch", false);

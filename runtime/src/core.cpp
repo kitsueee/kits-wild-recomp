@@ -60,6 +60,7 @@ bool memoryInit() {
     if (!g_base) { log(Log::Error, "could not reserve 4 GiB of address space"); return false; }
     struct { uint32_t a, s; } regions[] = {
         {0x00E00000, 0x00200000},      // trampoline area
+        {0x01800000, 0x00400000},      // code cave for code patches (same place Cemu puts it)
         {TEXT_AREA, 0x0C000000},       // code
         {RUNTIME_AREA, RUNTIME_AREA_END - RUNTIME_AREA},
         {MEM2_START, MEM2_END - MEM2_START},

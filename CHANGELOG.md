@@ -2,6 +2,25 @@
 
 One entry per work session: what changed, what works now, and what's next. Technical detail is in the git commit messages.
 
+## 2026-12-10
+
+### Added
+- **Cemu code patches at recompile time** (`cafe-recomp ... --patch <pack folder>`): graphic pack patches such as FPS++ are read from your own disk, assembled with Cemu's PowerPC assembler and built into the game.
+  - Patched instructions replace the game's code before translation.
+  - The pack's extra code ("code cave" at `01800000`) is translated like game code.
+  - Game functions are split where cave code jumps back into them.
+  - System calls the patches use (`OSSleepTicks`, `GX2SetSwapInterval`) are linked to the runtime.
+  - Data edits and the cave's variables are written into memory at startup (`ppc_patches.cpp`, generated, never committed).
+  - Presets: the pack's defaults, or `--preset "<pack>/<category>=<preset>"` and `--var '$name=value'`.
+- `cafe-patchcheck` also lists the cave functions and every jump out of the cave.
+- **FPS++ support in the runtime:** with FPS++ built in, the game sets its own swap interval (no 30 fps floor), flips happen right away with vsync off instead of waiting for a 60 Hz tick, and a new **Frame rate cap** setting (Settings > Display: no cap, 30-360) limits the frame rate. FPS++ scales game speed to the real frame rate.
+
+### Changed
+- `cafe-recomp` removes old `ppc_recomp.N.cpp` files before writing, so a smaller output never leaves stale files in the build.
+
+### Next
+- Test run with FPS++ at 60, 144 and 360 fps: check game speed, cutscenes and physics.
+
 ## 2026-12-09
 
 The project went from nothing to the recompiled game booting and rendering into command buffers.

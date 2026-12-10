@@ -70,6 +70,7 @@ int main(int argc, char** argv) {
     cafe::settingsInit();   // creates settings.ini with defaults on first run
     std::vector<std::string> dirs;
     int runSeconds = 0;
+    bool fpsArgGiven = false;
     int screenshotEvery = 0;   // seconds; 0 = off
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--trace-hle")) g_traceHle = true;
@@ -84,10 +85,16 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) runSeconds = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) {   // 30 (default, console speed) or 60
             int fps = atoi(argv[++i]);
+            fpsArgGiven = true;
             g_minSwapInterval = fps >= 60 ? 1 : 2;
             if (fps >= 60) log(Log::Warn, "--fps 60: BotW's game logic is tied to its frame rate, so the game runs at double speed");
         }
         else dirs.push_back(argv[i]);
+    }
+    if (fpsPatchActive() && !fpsArgGiven) {
+        // FPS++ sets the swap interval itself and scales game speed to the real frame rate
+        g_minSwapInterval = 0;
+        log(Log::Info, "FPS++ is built in: frame rate is up to FPS++ and the frame rate cap setting");
     }
     if (dirs.size() < 2) {
         fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--fps 30|60] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n", argv[0]);

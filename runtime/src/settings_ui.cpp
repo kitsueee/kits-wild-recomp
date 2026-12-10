@@ -302,6 +302,17 @@ void pageDisplay(UserSettings& n) {
     const char* vs[] = {"Off", "On", "Low latency"};
     segmented("vsync", &n.display.vsync, vs, 3, g_controlWidth);
     rowEnd();
+    {
+        static const int caps[] = {0, 30, 60, 120, 144, 165, 240, 360};
+        const char* capNames[] = {"No cap", "30", "60", "120", "144", "165", "240", "360"};
+        int idx = 0;
+        for (int k = 0; k < 8; k++) if (caps[k] == n.display.fpsLimit) idx = k;
+        rowBegin("Frame rate cap", fpsPatchActive()
+            ? "FPS++ is built in, so the game keeps its normal speed at any frame rate. VSync also caps it at your monitor's refresh rate."
+            : "Needs FPS++ applied when recompiling (see the README). Without it the game stays at 30 fps.");
+        if (combo("##fpscap", &idx, capNames, 8)) n.display.fpsLimit = caps[idx];
+        rowEnd();
+    }
     rowBegin("Keep 16:9", "Off stretches the picture to fill the window.");
     bool keep = !n.display.stretch;
     if (toggle("aspect", &keep)) n.display.stretch = !keep;

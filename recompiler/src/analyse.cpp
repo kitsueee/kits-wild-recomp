@@ -149,7 +149,7 @@ Analysis analyse(const rpx::Module& m, const AnalyseOptions& opt) {
         if (!c.inText(a) || (a & 3) || (k != SeedKind::Gap && caseTargets.count(a))) return;
         if (seeds.insert(a).second) { A.seedCounts[int(k)]++; seedKind[a] = k; }
     };
-    addSeed(m.entry, SeedKind::Entry);
+    if (opt.seedEntry) addSeed(m.entry, SeedKind::Entry);
     for (uint32_t pc = c.TS; pc < c.TE; pc += 4) {
         uint32_t w = c.word(pc);
         if (isB(w) && lk(w)) addSeed(bTarget(w, pc), SeedKind::Call);
@@ -210,13 +210,13 @@ Analysis analyse(const rpx::Module& m, const AnalyseOptions& opt) {
             funcs.push_back({start, maxPc + 4, sawBadWord, seedKind[start]});
         }
         // gaps: non-padding code between a function's end and the next start
-        for (size_t i = 0; i < funcs.size(); i++) {
+        for (size_t i = 0; opt.seedGaps && i < funcs.size(); i++) {
             uint32_t a = funcs[i].end;
             uint32_t lim = i + 1 < funcs.size() ? funcs[i + 1].start : c.TE;
             while (a < lim && c.word(a) == 0) a += 4;
             if (a < lim) newSeeds.insert(a);
         }
-        if (c.TS < (funcs.empty() ? c.TE : funcs[0].start)) newSeeds.insert(c.TS);
+        if (opt.seedGaps && c.TS < (funcs.empty() ? c.TE : funcs[0].start)) newSeeds.insert(c.TS);
         size_t before = seeds.size();
         if (opt.verbose && iter == 0) { FILE* f = fopen("branchout0.txt", "w"); for (auto& [a, b] : branchOut) fprintf(f, "%08X %08X %d\n", a, b, int(seedKind[a])); fclose(f); }
         for (auto s : newSeeds) addSeed(s, SeedKind::Gap);

@@ -233,7 +233,8 @@ bool loadPatches(const PatchOptions& opt, PatchResult& out) {
 
     for (auto& packDir : opt.packDirs) {
         fs::path dir(packDir);
-        const std::string packName = dir.filename().string();
+        fs::path norm = dir.lexically_normal();
+        const std::string packName = (norm.has_filename() ? norm.filename() : norm.parent_path().filename()).string();
         std::map<std::string, double> packVars;
         if (fs::exists(dir / "rules.txt")) readPresets(dir / "rules.txt", packName, opt, packVars, out);
         for (auto& [k, v] : packVars) vars[k] = v;

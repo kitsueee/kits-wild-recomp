@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstring>
 
+extern const PPCMemoryPatch PPCMemoryPatches[];   // from the recompiler (ppc_patches.cpp; empty without --patch)
+
 namespace cafe {
 
 bool loadExecutable(const std::string& path, LoadedExecutable& out) {
@@ -57,6 +59,14 @@ bool loadExecutable(const std::string& path, LoadedExecutable& out) {
             }
         }
     }
+
+    // Code patches (e.g. FPS++): data edits and the code cave image, written after relocations like Cemu does.
+    size_t patches = 0, patchBytes = 0;
+    for (auto* p = PPCMemoryPatches; p->bytes; p++) {
+        memcpy(gptr(p->address), p->bytes, p->size);
+        patches++; patchBytes += p->size;
+    }
+    if (patches) log(Log::Info, "code patches: %zu memory writes (%zu bytes)", patches, patchBytes);
 
     out.entry = m.entry;
     out.sdaBase = m.fileInfo.sdaBase;

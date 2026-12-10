@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace recomp {
 
@@ -12,6 +13,17 @@ struct CodegenOptions {
     // Functions that call ppcEntryHook(ctx, base, address) when they start (from hooks.txt). The runtime can
     // observe the call or run its own code instead of the game's (hook returns true = skip the original).
     std::unordered_set<uint32_t> entryHooks;
+
+    // Code patches (patches.h), already applied to the module's .text before analysis:
+    uint32_t caveBase = 0;                                     // code cave: extra code translated with the game
+    std::vector<uint8_t> caveBytes;
+    std::vector<Function> caveFunctions;                       // from analysing the cave
+    std::vector<uint32_t> resumePoints;                        // game addresses cave code jumps back into
+    struct ExtraImport { uint32_t address; std::string library, name; };
+    std::vector<ExtraImport> patchImports;                     // import.<lib>.<func> placeholders used by patches
+    struct MemoryWrite { uint32_t address; std::vector<uint8_t> bytes; };
+    std::vector<MemoryWrite> memoryWrites;
+    std::vector<std::string> patchPacks;                       // names of the patch packs applied (for the runtime)                     // written into guest memory at startup (data edits + cave)
 };
 
 struct CodegenStats {

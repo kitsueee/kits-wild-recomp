@@ -949,6 +949,17 @@ LatteCMDPtr LatteCP_itHLERequestSwapBuffers(LatteCMDPtr cmd, uint32 nWords)
 	catchOpenGLError();
 	cemu_assert_debug(nWords == 1);
 	MPTR reserved1 = LatteReadCMD();
+	// recomp: with swap interval 0 (vsync off, e.g. FPS++ above 60 fps) the flip happens right away instead of
+	// waiting for the next 60 Hz vsync tick, which would otherwise cap the frame rate at 60
+	extern uint32 g_minSwapInterval;
+	uint32 swapInterval = LatteGPUState.sharedArea ? (uint32)LatteGPUState.sharedArea->swapInterval : 1;
+	if (swapInterval < g_minSwapInterval) swapInterval = g_minSwapInterval;
+	if (swapInterval == 0 && LatteGPUState.sharedArea)
+	{
+		LatteGPUState.sharedArea->flipExecuteCountBE = _swapEndianU32(_swapEndianU32(LatteGPUState.sharedArea->flipExecuteCountBE) + 1);
+		GX2::__GX2NotifyEvent(GX2::GX2CallbackEventType::FLIP);
+	}
+	else
 	// request flip counter increase (will be increased on next flip)
 	LatteGPUState.flipRequestCount.fetch_add(1);
 	gpuCaptureFrameBoundary(); // recomp: F9 frame capture (runtime/src/gpu_capture.cpp)

@@ -72,6 +72,8 @@ using PPCFunc = void(PPCContext& ctx, uint8_t* base);
 bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address);
 
 struct PPCImportInfo { const char* library; const char* name; uint32_t address; };
+// Code patches baked in by the recompiler (ppc_patches.cpp): bytes written into guest memory at startup.
+struct PPCMemoryPatch { uint32_t address; uint32_t size; const uint8_t* bytes; };
 // HLE dispatch: called by generated import entry points with the import's index
 void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t importIndex);
 

@@ -25,6 +25,8 @@ struct AnalyseOptions {
     std::vector<uint32_t> extraFunctions;
     int maxIterations = 16;
     bool verbose = false;
+    bool seedGaps = true;      // treat non-zero words after a function as new code (off for code caves, which hold data)
+    bool seedEntry = true;
 };
 
 struct Analysis {

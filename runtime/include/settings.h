@@ -27,6 +27,7 @@ struct DisplaySettings {
     int  upscaleFilter   = 1;     // 0 bilinear, 1 bicubic, 2 bicubic hermite, 3 nearest
     int  downscaleFilter = 0;     // same values
     bool stretch         = false; // false = keep 16:9 with black bars
+    int  fpsLimit        = 0;     // frames per second cap with FPS++ applied (0 = no cap beyond FPS++'s own)
 };
 
 struct GraphicsSettings {
@@ -106,6 +107,8 @@ void modsOpenFolder();                          // opens mods/ in the file manag
 
 // Current settings, re-reading settings.ini if it changed (checked at most twice a second).
 UserSettings settingsGet();
+// true when the game was recompiled with FPS++ (frame rate above 30 at the right speed)
+bool fpsPatchActive();
 // Replaces the settings and saves settings.ini.
 void settingsSet(const UserSettings& s);
 // Loads (or creates) settings.ini. Called once at startup; safe to call again.

@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 59 of 85 checklist items done (69%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 60 of 85 checklist items done (71%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -83,11 +83,11 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Internal resolution up to 4K (Settings > Graphics)
 - [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
 - [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
-- [ ] Cemu code patches: apply at recompile time (cave code, split points, system calls)
+- [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
 - [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [ ] Instant 1:1 up/down (skip the game's camera easing) and checks in special camera modes (aiming, gliding, horse)
-- [ ] Higher frame rates (60-360 fps) via the user's own FPS++ pack once code patches work
+- [ ] Higher frame rates (60-360 fps) via the user's own FPS++ pack (built in; waiting for a test run)
 - [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
@@ -167,6 +167,11 @@ $t = "C:\path\to\cemu\mlc01\usr\title"
 $env:Path = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin;$env:Path"
 cmake -S . -B build-game -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DPPC_DIR=D:/ppc
 cmake --build build-game --target botw
+
+# optional: high frame rates with YOUR FPS++ graphic pack (read from your disk, never copied into the repo)
+$fps = "C:\path\to\cemu\graphicPacks\downloadedGraphicPacks\BreathOfTheWild\Mods\FPS++"
+.\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc hooks.txt --patch $fps --var '$fpsLimitNormal=360'
+# then rebuild (step 3). Settings (F1) > Display > Frame rate cap picks the actual cap.
 
 # 4. run (base, update, DLC title folders)
 .\build-game\botw.exe "$t\00050000\101c9400" "$t\0005000e\101c9400" "$t\0005000c\101c9400" --seconds 30 2> run.log
