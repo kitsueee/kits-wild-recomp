@@ -124,6 +124,8 @@ void stickProbeScanNow();
 constexpr int kMaxHookCaptures = 16;
 struct HookCapture { uint32_t func; uint32_t r[8]; };
 void hookCaptureStart();
+bool mouseLookPitchStick(float& ry);   // hooks.cpp: stick up/down that steers the camera to the mouse's elevation
+void mouseLookPitchResync();
 void cameraKickRequest();   // CAFE_STICK_PROBE=camkick + F7: turn the camera 30 degrees inside its update
 void cameraKickSetFields(const std::vector<uint32_t>& controllerOffsets);
 int hookCaptureStop(const HookCapture** out);

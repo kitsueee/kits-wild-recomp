@@ -312,6 +312,12 @@ HLE_FUNC(vpad, VPADRead) {
     static const bool s_kickOnly = s_probe && std::string(getenv("CAFE_STICK_PROBE")) == "camkick";
     if (s_probe && g_pitchProbe) { p.rx = 0.0f; p.ry = g_probeRy.load(); }
     else if (s_probe && (!s_kickOnly || g_kickCalibrating)) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
+    // mouse look: the camera's up/down follows the mouse by steering the right stick (unless the real stick is used)
+    {
+        float ry = 0.0f;
+        if (std::fabs(p.ry) > 0.2f) cafe::mouseLookPitchResync();
+        else if (cafe::mouseLookPitchStick(ry)) p.ry = ry;
+    }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
