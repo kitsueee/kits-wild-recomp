@@ -106,7 +106,10 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **Shooter-style mouse look** (Settings > Mouse, off by default). While you play, the cursor is captured and raw mouse movement (no Windows acceleration) turns the camera left and right by exactly `0.022 x sensitivity` degrees per mouse count, the usual PC-shooter scale. The page also shows cm per full turn at 400/800/1600 DPI. The mouse is released for the settings menu and when the window loses focus. Movement made while the game isn't updating the camera (pause menu, loading) is dropped rather than applied all at once later.
 - **How it works.** An entry hook on the camera controller's update (`02C07C84`, listed in `hooks.txt`) runs every frame. Each eye-position copy in the controller is turned around the orbit target (Link), and each stored facing direction is turned in place by the frame's mouse angle. A turn test confirmed that the game keeps the new angle and that the view stays correct. The right stick still works alongside the mouse.
 - The investigation tools used to find all this are still in the runtime: the stick probe (`CAFE_STICK_PROBE=1/camera/camobj/camkick`, F7) and memory watchpoints.
-- Up/down mouse look is next.
+- **Up/down:** the game keeps its own up/down angle and eases it back toward the middle. Writing the angle directly didn't hold, in any of four tries: eye copies, then the facing matrix, then the orientation quaternions, then direct writes on top of the steering.
+  - Mouse up/down therefore moves a target angle, and the game's right stick is steered toward it each frame, so the game tilts its own camera. It's smooth and holds wherever you leave it, but it trails the mouse slightly.
+  - Using the real stick up/down hands control back to the game.
+  - To make up/down instant, the plan is to find the easing function (probe `CAFE_STICK_PROBE=camease`) and skip it during mouse look with an entry hook.
 
 ### Sound
 - **The game now has sound.** BotW's audio goes through the Wii U's AX library: the game sets up sound "voices" and AX mixes them every 3 ms. This now uses Cemu's AX implementation (MPL-2.0), which handles:
