@@ -93,6 +93,13 @@ std::string serialize(const UserSettings& s) {
          "mute_in_background = " << b(s.audio.muteInBackground) << "\n"
          "; 0 = stereo, 1 = 5.1 surround, 2 = mono. Takes effect after a restart.\n"
          "channels = " << s.audio.channels << "\n\n";
+    o << "[mouse]\n"
+         "; Shooter-style mouse look: the camera turns by exactly the mouse movement (raw input, no acceleration).\n"
+         "enabled = " << b(s.mouse.enabled) << "\n"
+         "; Sensitivity on the usual PC-shooter scale: degrees per mouse count = 0.022 x sensitivity\n"
+         "sensitivity = " << fmtf(s.mouse.sensitivity) << "\n"
+         "invert_x = " << b(s.mouse.invertX) << "\n"
+         "invert_y = " << b(s.mouse.invertY) << "\n\n";
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
          "; Mods are applied when the game starts.\n";
@@ -188,6 +195,10 @@ void parse(const std::string& text, UserSettings& out) {
     s.audio.mute = getb("audio.mute", false);
     s.audio.muteInBackground = getb("audio.mute_in_background", true);
     s.audio.channels = geti("audio.channels", 0, 0, 2);
+    s.mouse.enabled = getb("mouse.enabled", false);
+    s.mouse.sensitivity = getf("mouse.sensitivity", 2.0f, 0.01f, 50.0f);
+    s.mouse.invertX = getb("mouse.invert_x", false);
+    s.mouse.invertY = getb("mouse.invert_y", false);
     s.mods = mods;
     out = s;
 }

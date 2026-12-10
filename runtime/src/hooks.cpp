@@ -2,6 +2,7 @@
 // Returning true skips the game's own function.
 #include "runtime.h"
 #include "ppc_context.h"
+#include "settings.h"
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -82,6 +83,48 @@ void cameraKick(uint8_t* base, uint32_t ctl, float degrees) {
 }
 }
 
+// ---- mouse look (yaw) ----
+// Turns the camera controller (02C07C84's r3) by an exact angle around the orbit target (Link, +1980/+1984/+1988):
+// every stored eye position (current and history copies, offsets found with the turn test) is moved around the
+// target, and every stored facing direction is turned in place. Directions are found by matching the controller's
+// current facing (+504/+512), so stray values (flags, pointers) are never touched.
+constexpr uint32_t kEyeOffsets[] = {652, 664, 676, 688, 700, 712, 724, 736, 1360, 1416, 1472, 1528, 1584, 1640,
+                                    3340, 3708, 3764, 3820, 3876, 5296, 5312, 5328, 5472, 5488, 6384, 6400, 6416, 6560, 6576};
+constexpr uint32_t kControllerSize = 0x2000;
+
+void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
+    const float tx = rdf(base, ctl + 1980), tz = rdf(base, ctl + 1988);
+    if (!std::isfinite(tx) || !std::isfinite(tz)) return;
+    const float a = degrees * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+    for (uint32_t off : kEyeOffsets) {
+        const uint32_t p = ctl + off;
+        float x = rdf(base, p), z = rdf(base, p + 8);
+        if (!std::isfinite(x) || !std::isfinite(z) || std::fabs(x - tx) > 80 || std::fabs(z - tz) > 80) continue;
+        float dx = x - tx, dz = z - tz;
+        wrf(base, p, tx + dx * c + dz * s);
+        wrf(base, p + 8, tz - dx * s + dz * c);
+    }
+    // facing directions: (x, z) pairs whose horizontal part matches the current facing or its perpendicular (+/-)
+    float fx = rdf(base, ctl + 504), fz = rdf(base, ctl + 512);
+    float fl = std::sqrt(fx * fx + fz * fz);
+    if (!std::isfinite(fl) || fl < 0.2f) return;
+    fx /= fl; fz /= fl;
+    for (uint32_t off = 0; off + 12 <= kControllerSize; off += 4) {
+        const uint32_t p = ctl + off;
+        float x = rdf(base, p), z = rdf(base, p + 8);
+        if (!std::isfinite(x) || !std::isfinite(z)) continue;
+        float l = std::sqrt(x * x + z * z);
+        if (l < 0.2f || l > 1.05f) continue;
+        float nx = x / l, nz = z / l;
+        float d = nx * fx + nz * fz, q = nx * -fz + nz * fx;   // along facing / along its perpendicular
+        bool matches = (std::fabs(std::fabs(d) - 1.0f) < 0.02f) || (std::fabs(std::fabs(q) - 1.0f) < 0.02f);
+        if (!matches) continue;
+        wrf(base, p, x * c + z * s);
+        wrf(base, p + 8, -x * s + z * c);
+        off += 8;
+    }
+}
+
 namespace cafe {
 void cameraKickRequest() { if (g_kickReady) g_kickPending = 1; }
 void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
@@ -93,8 +136,23 @@ void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
 
 bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
     using namespace cafe;
-    if (address == 0x02C07C84 && g_kickPending.exchange(0))
-        cameraKick(base, ctx.r[3], 30.0f);
+    if (address == 0x02C07C84) {
+        if (g_kickPending.exchange(0))
+            cameraKick(base, ctx.r[3], 30.0f);
+        // mouse look: turn the camera by exactly the mouse movement since the last frame
+        static thread_local uint64_t s_tick = 0;
+        static thread_local cafe::MouseSettings s_mouse;
+        if ((s_tick++ % 30) == 0) s_mouse = cafe::settingsGet().mouse;   // re-read settings about once a second
+        if (s_mouse.enabled) {
+            float dx = 0, dy = 0;
+            cafe::mouseLookTake(dx, dy);
+            if (dx != 0.0f) {
+                float deg = -dx * cafe::mouseDegreesPerCount(s_mouse);   // mouse right = turn right
+                if (s_mouse.invertX) deg = -deg;
+                cameraTurn(base, ctx.r[3], deg);
+            }
+        }
+    }
     if (g_capture.load(std::memory_order_relaxed)) {
         // remember the arguments of the first call of each hooked function
         int n = g_capCount.load();

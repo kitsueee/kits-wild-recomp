@@ -81,6 +81,8 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
            a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
            a.graphics.shaderPopups == b.graphics.shaderPopups &&
+           a.mouse.enabled == b.mouse.enabled && a.mouse.sensitivity == b.mouse.sensitivity &&
+           a.mouse.invertX == b.mouse.invertX && a.mouse.invertY == b.mouse.invertY &&
            a.audio.volume == b.audio.volume && a.audio.mute == b.audio.mute &&
            a.audio.muteInBackground == b.audio.muteInBackground && a.audio.channels == b.audio.channels &&
            a.overlay.position == b.overlay.position && a.overlay.fps == b.overlay.fps &&
@@ -287,8 +289,8 @@ void pageHeader(const char* title, const char* subtitle) {
 }
 
 // ---- pages ----
-enum Page { kDisplay, kColor, kGraphics, kMods, kOverlay, kAudio, kControls, kAbout, kPageCount };
-const char* kPageNames[kPageCount] = {"Display", "Color", "Graphics", "Mods", "Overlay", "Audio", "Controls", "About"};
+enum Page { kDisplay, kColor, kGraphics, kMouse, kMods, kOverlay, kAudio, kControls, kAbout, kPageCount };
+const char* kPageNames[kPageCount] = {"Display", "Color", "Graphics", "Mouse", "Mods", "Overlay", "Audio", "Controls", "About"};
 int g_page = kDisplay;
 
 void pageDisplay(UserSettings& n) {
@@ -463,6 +465,38 @@ void pageMods(UserSettings& n) {
     }
     if (moveFrom >= 0 && moveTo >= 0 && moveTo < (int)n.mods.size())
         std::swap(n.mods[moveFrom], n.mods[moveTo]);
+}
+
+void pageMouse(UserSettings& n) {
+    pageHeader("Mouse", "Shooter-style mouse look: the camera turns by exactly how far you move the mouse, with no acceleration or smoothing.");
+    rowBegin("Mouse look", "While playing, the cursor is hidden and the mouse turns the camera. F1 or switching windows releases it.");
+    toggle("ml", &n.mouse.enabled);
+    rowEnd();
+    ImGui::BeginDisabled(!n.mouse.enabled);
+    rowBegin("Sensitivity", "Same scale as most PC shooters (0.022 degrees per count x this value), so you can copy your usual setting.");
+    {
+        ImGui::PushID("sens");
+        ImGui::SetNextItemWidth(g_controlWidth);
+        ImGui::SliderFloat("##s", &n.mouse.sensitivity, 0.1f, 10.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+        ImGui::PopID();
+    }
+    rowEnd();
+    {
+        // cm per full turn, for a few common mouse DPIs
+        const float deg = mouseDegreesPerCount(n.mouse);
+        ImGui::PushFont(g_fonts.small);
+        ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+        ImGui::Text("Full turn: %.1f cm at 400 DPI   %.1f cm at 800 DPI   %.1f cm at 1600 DPI",
+                    360.0f / deg / 400.0f * 2.54f, 360.0f / deg / 800.0f * 2.54f, 360.0f / deg / 1600.0f * 2.54f);
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 8 * g_scale));
+    }
+    rowBegin("Invert left/right", nullptr); toggle("ix", &n.mouse.invertX); rowEnd();
+    rowBegin("Invert up/down", "Up/down mouse look comes in the next update.");
+    toggle("iy", &n.mouse.invertY);
+    rowEnd();
+    ImGui::EndDisabled();
 }
 
 void pageOverlay(UserSettings& n) {
@@ -681,6 +715,7 @@ void settingsUiRender() {
             case kDisplay: pageDisplay(n); break;
             case kColor: pageColor(n); break;
             case kGraphics: pageGraphics(n, s_atStart); break;
+            case kMouse: pageMouse(n); break;
             case kMods: pageMods(n); break;
             case kOverlay: pageOverlay(n); break;
             case kAudio: pageAudio(n, s_atStart); break;

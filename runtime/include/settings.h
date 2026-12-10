@@ -43,6 +43,14 @@ struct AudioSettings {
     int  channels = 0;            // 0 stereo, 1 5.1 surround, 2 mono (restart to apply)
 };
 
+struct MouseSettings {
+    bool  enabled = false;      // shooter-style mouse look (camera turns by exactly the mouse movement)
+    float sensitivity = 2.0f;   // x 0.022 degrees per mouse count (the common PC-shooter scale)
+    bool  invertX = false;
+    bool  invertY = false;
+};
+inline float mouseDegreesPerCount(const MouseSettings& m) { return 0.022f * m.sensitivity; }
+
 struct OverlaySettings {
     int  position  = 0;     // 0 off, 1 top left, 2 top right, 3 bottom left, 4 bottom right
     bool fps       = true;
@@ -62,6 +70,7 @@ struct UserSettings {
     GraphicsSettings graphics;
     OverlaySettings overlay;
     AudioSettings audio;
+    MouseSettings mouse;
     std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
 };
 
@@ -111,5 +120,8 @@ void settingsUiToggle();
 struct MouseState { float x = -1, y = -1; bool left = false, right = false; float wheel = 0; };
 MouseState windowGetMouse();    // wheel is consumed (reset) by this call
 MouseState windowPeekMouse();   // same, without consuming the wheel
+// Mouse look (window.cpp): raw mouse movement in counts since the last call, while the mouse is captured.
+void mouseLookTake(float& dx, float& dy);
+bool mouseLookCaptured();
 
 } // namespace cafe

@@ -102,6 +102,12 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **No "Compiling shaders / pipelines" popups.** Cemu's corner popups are hidden; `CAFE_SHADER_OVERLAY=1` shows them for debugging.
 - Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
+### Mouse look (first version: left/right)
+- **Shooter-style mouse look** (Settings > Mouse, off by default). While you play, the cursor is captured and raw mouse movement (no Windows acceleration) turns the camera left and right by exactly `0.022 x sensitivity` degrees per mouse count, the usual PC-shooter scale. The page also shows cm per full turn at 400/800/1600 DPI. The mouse is released for the settings menu and when the window loses focus. Movement made while the game isn't updating the camera (pause menu, loading) is dropped rather than applied all at once later.
+- **How it works.** An entry hook on the camera controller's update (`02C07C84`, listed in `hooks.txt`) runs every frame. Each eye-position copy in the controller is turned around the orbit target (Link), and each stored facing direction is turned in place by the frame's mouse angle. A turn test confirmed that the game keeps the new angle and that the view stays correct. The right stick still works alongside the mouse.
+- The investigation tools used to find all this are still in the runtime: the stick probe (`CAFE_STICK_PROBE=1/camera/camobj/camkick`, F7) and memory watchpoints.
+- Up/down mouse look is next.
+
 ### Sound
 - **The game now has sound.** BotW's audio goes through the Wii U's AX library: the game sets up sound "voices" and AX mixes them every 3 ms. This now uses Cemu's AX implementation (MPL-2.0), which handles:
   - ADPCM and PCM decoding, resampling, volume envelopes and filters;

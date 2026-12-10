@@ -4,6 +4,8 @@
 #include "runtime.h"
 #include "WindowSystem.h"
 #include "settings.h"
+#include <chrono>
+#include <mutex>
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -29,6 +31,32 @@ std::atomic<float> g_mouseX{-1}, g_mouseY{-1}, g_wheel{0};
 std::atomic<bool> g_mouseL{false}, g_mouseR{false};
 bool g_isFullscreen = false;
 std::atomic<bool> g_focused{true};
+// mouse look: raw movement accumulated while the cursor is captured
+std::mutex g_lookMutex;
+double g_lookDx = 0, g_lookDy = 0, g_lastCurX = 0, g_lastCurY = 0;
+bool g_lookCaptured = false;
+std::atomic<int64_t> g_lookLastTakeMs{0};
+int64_t nowMsW() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void updateMouseCapture() {
+    const auto st = cafe::settingsGet();
+    const bool want = st.mouse.enabled && g_focused.load() && !cafe::settingsUiIsOpen();
+    std::lock_guard lock(g_lookMutex);
+    if (want != g_lookCaptured) {
+        g_lookCaptured = want;
+        if (want) {
+            glfwSetInputMode(g_window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+            if (glfwRawMouseMotionSupported()) glfwSetInputMode(g_window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+        } else {
+            glfwSetInputMode(g_window, GLFW_RAW_MOUSE_MOTION, GLFW_FALSE);
+            glfwSetInputMode(g_window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        }
+        glfwGetCursorPos(g_window, &g_lastCurX, &g_lastCurY);
+        g_lookDx = g_lookDy = 0;
+    }
+    // if the game isn't taking the movement (paused, menu, loading), don't let it pile up into a jump later
+    if (nowMsW() - g_lookLastTakeMs.load() > 150) g_lookDx = g_lookDy = 0;
+}
 int g_windowedX = 100, g_windowedY = 100, g_windowedW = 1280, g_windowedH = 720;
 
 void setFullscreen(bool on) {
@@ -114,6 +142,15 @@ bool windowCreate(int width, int height, const char* title) {
         }
     });
     glfwSetCursorPosCallback(g_window, [](GLFWwindow*, double x, double y) {
+        {
+            std::lock_guard lock(g_lookMutex);
+            if (g_lookCaptured) {
+                g_lookDx += x - g_lastCurX;
+                g_lookDy += y - g_lastCurY;
+            }
+            g_lastCurX = x;
+            g_lastCurY = y;
+        }
         // window coordinates -> framebuffer pixels (they differ with display scaling)
         float sx = g_info.width > 0 ? float(g_info.phys_width) / float(g_info.width) : 1.0f;
         float sy = g_info.height > 0 ? float(g_info.phys_height) / float(g_info.height) : 1.0f;
@@ -242,6 +279,15 @@ void samplePad() {
 // thread) always reports "not focused", which muted all sound.
 bool windowIsFocused() { return g_focused.load(); }
 
+void mouseLookTake(float& dx, float& dy) {
+    std::lock_guard lock(g_lookMutex);
+    dx = float(g_lookDx);
+    dy = float(g_lookDy);
+    g_lookDx = g_lookDy = 0;
+    g_lookLastTakeMs = nowMsW();
+}
+bool mouseLookCaptured() { std::lock_guard lock(g_lookMutex); return g_lookCaptured; }
+
 MouseState windowGetMouse() {
     MouseState m;
     m.x = g_mouseX; m.y = g_mouseY;
@@ -263,6 +309,7 @@ bool windowPump() {
     if (!g_window) return true;
     glfwPollEvents();
     setFullscreen(settingsGet().display.fullscreen);
+    updateMouseCapture();
     samplePad();
     return !glfwWindowShouldClose(g_window);
 }
