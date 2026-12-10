@@ -150,10 +150,17 @@ void cameraObjectSearch() {
     // the camera object (r3 of 03B0E76C) was mapped in an earlier run: leave it out so only new data shows
     uint32_t camObj = 0;
     for (int i = 0; i < nc; i++) if (caps[i].func == 0x03B0E76C) camObj = caps[i].r[0];
-    auto inCam = [&](uint32_t a) { return camObj && a >= camObj - 0x200 && a < camObj + 0x2000; };
+    uint32_t viewBlk = 0;   // the view matrix + eye block (r4 of 03B128E0), also mapped already
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x03B128E0) viewBlk = caps[i].r[1];
+    auto inCam = [&](uint32_t a) {
+        return (camObj && a >= camObj - 0x200 && a < camObj + 0x2000) || (viewBlk && a >= viewBlk - 0x40 && a < viewBlk + 0x60);
+    };
+    // only search the arguments of the newly hooked controller functions (and keep the earlier ones for context)
+    auto wanted = [](uint32_t fn) { return fn == 0x02C07C84 || fn == 0x02C0747C; };
     for (int i = 0; i < nc; i++) {
         log(Log::Info, "camera object: %08X called with r3 %08X r4 %08X r5 %08X r6 %08X r7 %08X r8 %08X", caps[i].func,
             caps[i].r[0], caps[i].r[1], caps[i].r[2], caps[i].r[3], caps[i].r[4], caps[i].r[5]);
+        if (!wanted(caps[i].func)) continue;
         for (int r = 0; r < 8; r++) {
             uint32_t p = caps[i].r[r];
             if (p < 0x10000000 || p >= 0x4FFF0000) continue;
@@ -182,14 +189,6 @@ void cameraObjectSearch() {
     }
     log(Log::Info, "camera object: %d values near the camera arguments reverse with the stick", shown);
     g_probeRx = kStickProbeX;
-    // the camera controller's rotation matrix (r4 of 03B128E0): who writes it each frame?
-    for (int i = 0; i < nc; i++) {
-        if (caps[i].func != 0x03B128E0) continue;
-        const uint32_t m = caps[i].r[1];
-        std::vector<uint32_t> w = {m + 0, m + 8, m + 16, m + 24, m + 32, m + 40, m + 52, m + 60};
-        log(Log::Info, "camera object: watching writers of the camera rotation matrix at %08X", m);
-        cafe::watchStart(w, 5);
-    }
 }
 }
 namespace cafe {

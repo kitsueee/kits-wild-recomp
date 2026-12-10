@@ -9,3 +9,6 @@
 03B128E0
 # reads the camera position in the same update
 03B1223C
+# camera controller update chain: 02C07C84 -> 02C08DE8 -> 02C0747C (sets the eye position) -> 0318FF5C -> 030BF280 (sets the view matrix)
+02C07C84
+02C0747C
