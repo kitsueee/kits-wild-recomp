@@ -153,7 +153,9 @@ Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved
 | Throw weapon (R) | R |
 | Inventory and pause (+) | Tab |
 | Map (−) | M |
-| Choose rune / weapon / shield, whistle (D-pad up / right / left / down) | 1 / 2 / 3 / 4, or arrow keys |
+| Choose weapon (D-pad right) | Mouse 5 (front side button), 2, Right arrow |
+| Choose shield (D-pad left) | Mouse 4 (back side button), 3, Left arrow |
+| Choose rune, whistle (D-pad up / down) | 1 / 4, or arrow keys |
 | Crouch (left stick click) | Left Ctrl, C |
 | Right stick click | V |
 
