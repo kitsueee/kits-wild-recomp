@@ -20,6 +20,9 @@
 #include <thread>
 #include <cstring>
 #include "settings.h"
+#include "Cafe/HW/Latte/Core/LatteTiming.h"
+#include <algorithm>
+#include <string>
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
 #include "Cafe/OS/libs/gx2/GX2_Surface_Copy.h"
 #include "Cafe/OS/libs/gx2/GX2_Query.h"
@@ -372,7 +375,20 @@ static void fpsCapWait() {
     static steady_clock::time_point next{};
     if (!cafe::fpsPatchActive()) return;
     static int s_check = 0, s_limit = 0;
-    if ((s_check++ & 31) == 0) s_limit = cafe::settingsGet().display.fpsLimit;
+    if ((s_check++ & 31) == 0) {
+        s_limit = cafe::settingsGet().display.fpsLimit;
+        // BotW makes the GPU wait for one vsync after each flip (FPS++ keeps that fence), so the vsync rate is a
+        // frame rate ceiling. With vsync off in the game (swap interval 0), tick vsync at the cap, or 1000 Hz
+        // with no cap, instead of the console's 60 Hz.
+        uint32 si = LatteGPUState.sharedArea ? (uint32)LatteGPUState.sharedArea->swapInterval : 1;
+        int freq = si == 0 ? (s_limit > 0 ? std::max(s_limit, 60) : 1000) : -1;
+        static int s_freq = -1;
+        if (freq != s_freq) {
+            s_freq = freq;
+            if (freq > 0) LatteTiming_setCustomVsyncFrequency(freq); else LatteTiming_disableCustomVsyncFrequency();
+            cafe::log(cafe::Log::Info, "vsync events: %s", freq > 0 ? std::to_string(freq).append(" Hz (vsync off in the game)").c_str() : "59.94 Hz");
+        }
+    }
     if (s_limit <= 0) { next = {}; return; }
     const auto period = nanoseconds(1000000000ll / s_limit);
     auto now = steady_clock::now();

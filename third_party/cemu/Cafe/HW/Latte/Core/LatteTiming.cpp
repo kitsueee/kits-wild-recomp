@@ -92,7 +92,11 @@ void LatteTiming_signalVsync()
 		swapInterval = g_minSwapInterval;
 
 	// flip
-	if (s_vsyncIntervalCounter >= swapInterval)
+	// recomp: at swap interval 0 flips happen as soon as the GPU reaches them (LatteCP_itHLERequestSwapBuffers),
+	// so vsync ticks don't produce flip events of their own
+	if (swapInterval == 0)
+		s_vsyncIntervalCounter = 0;
+	else if (s_vsyncIntervalCounter >= swapInterval)
 	{
 		if (LatteGPUState.sharedArea)
 		{
