@@ -295,6 +295,53 @@ void cameraEaseProbe() {
     std::this_thread::sleep_for(4500ms);
     g_pitchProbe = false;
 }
+// Pitch state probe (CAFE_STICK_PROBE=campitch2, F7, standing still with the camera free): tilts the camera up, lets
+// go, tilts it down, lets go, and lists controller values that move with the tilt and then stay put (the game's own
+// up/down angle). Then watches the best ones to name the functions that write them.
+void cameraPitchStateProbe() {
+    using namespace std::chrono_literals;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    cafe::hookCaptureStart();
+    std::this_thread::sleep_for(200ms);
+    const cafe::HookCapture* caps = nullptr;
+    int nc = cafe::hookCaptureStop(&caps);
+    uint32_t ctl = 0;
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x02C07C84) ctl = caps[i].r[0];
+    if (!ctl) { log(Log::Info, "pitch state: controller update not seen"); return; }
+    const uint32_t n = 0x4000 / 4;
+    auto snap = [&](std::vector<float>& v) { v.resize(n); for (uint32_t i = 0; i < n; i++) v[i] = f(ctl + i * 4); };
+    std::vector<float> s0, s1, s2, s3, s4;
+    g_pitchProbe = true; g_probeRy = 0.0f;
+    std::this_thread::sleep_for(300ms); snap(s0);
+    g_probeRy = 0.7f;  std::this_thread::sleep_for(800ms); snap(s1);
+    g_probeRy = 0.0f;  std::this_thread::sleep_for(600ms); snap(s2);
+    g_probeRy = -0.7f; std::this_thread::sleep_for(800ms); snap(s3);
+    g_probeRy = 0.0f;  std::this_thread::sleep_for(600ms); snap(s4);
+    struct Cand { uint32_t off; float up, down, held; };
+    std::vector<Cand> c;
+    for (uint32_t i = 0; i < n; i++) {
+        float up = s1[i] - s0[i], down = s3[i] - s2[i];
+        if (!std::isfinite(s1[i]) || !std::isfinite(s3[i]) || std::fabs(up) < 0.02f || up * down >= 0.0f) continue;
+        if (std::fabs(s1[i]) > 400.0f) continue;   // positions, not angles
+        float drift = std::fabs(s2[i] - s1[i]) + std::fabs(s4[i] - s3[i]);
+        c.push_back({i * 4, up, down, drift / (std::fabs(up) + std::fabs(down))});
+    }
+    std::sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.held < b.held; });
+    int shown = 0;
+    for (auto& x : c) {
+        if (shown++ >= 60) break;
+        log(Log::Info, "pitch state: +%u  before %g  up %g (%+g)  released %g  down %g (%+g)  released %g  drift %.2f",
+            x.off, s0[x.off / 4], s1[x.off / 4], x.up, s2[x.off / 4], s3[x.off / 4], x.down, s4[x.off / 4], x.held);
+    }
+    log(Log::Info, "pitch state: %zu candidates (controller %08X); watching the 4 steadiest while tilting again", c.size(), ctl);
+    std::vector<uint32_t> w;
+    for (size_t k = 0; k < c.size() && w.size() < 4; k++) w.push_back(ctl + c[k].off);
+    if (w.empty()) { g_pitchProbe = false; return; }
+    cafe::watchStart(w, 3);
+    g_probeRy = 0.7f; std::this_thread::sleep_for(700ms);
+    g_probeRy = 0.0f; std::this_thread::sleep_for(2500ms);
+    g_pitchProbe = false;
+}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
@@ -302,6 +349,7 @@ void stickProbeScanNow() {
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch") { std::thread([] { cameraPitchProbe(); }).detach(); return; }
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch2") { std::thread([] { cameraPitchStateProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camease") { std::thread([] { cameraEaseProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") {
         // first F7: calibrate (the camera turns right, then left, by itself), then every F7 turns it 30 degrees
