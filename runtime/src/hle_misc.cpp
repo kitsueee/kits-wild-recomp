@@ -182,6 +182,14 @@ void cameraObjectSearch() {
     }
     log(Log::Info, "camera object: %d values near the camera arguments reverse with the stick", shown);
     g_probeRx = kStickProbeX;
+    // the camera controller's rotation matrix (r4 of 03B128E0): who writes it each frame?
+    for (int i = 0; i < nc; i++) {
+        if (caps[i].func != 0x03B128E0) continue;
+        const uint32_t m = caps[i].r[1];
+        std::vector<uint32_t> w = {m + 0, m + 8, m + 16, m + 24, m + 32, m + 40, m + 52, m + 60};
+        log(Log::Info, "camera object: watching writers of the camera rotation matrix at %08X", m);
+        cafe::watchStart(w, 5);
+    }
 }
 }
 namespace cafe {
