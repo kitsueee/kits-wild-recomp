@@ -76,7 +76,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
     for (size_t i = 0; i < a.mods.size(); i++)
         if (a.mods[i].folder != b.mods[i].folder || a.mods[i].enabled != b.mods[i].enabled) return false;
     return da.fullscreen == db.fullscreen && da.vsync == db.vsync && da.upscaleFilter == db.upscaleFilter &&
-           da.downscaleFilter == db.downscaleFilter && da.stretch == db.stretch &&
+           da.downscaleFilter == db.downscaleFilter && da.stretch == db.stretch && da.fpsLimit == db.fpsLimit &&
            ca.brightness == cb.brightness && ca.contrast == cb.contrast && ca.saturation == cb.saturation &&
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
            a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
