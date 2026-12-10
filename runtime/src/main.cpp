@@ -1,3 +1,4 @@
+#include <algorithm>
 // Entry point: botw <base-title-dir> <update-title-dir> [dlc-title-dir] [--trace-hle]
 // Each title dir is the folder containing code/, content/ and meta/ (e.g. Cemu's mlc01/usr/title/00050000/101c9400).
 #include "Common/precompiled.h"
@@ -184,6 +185,20 @@ int main(int argc, char** argv) {
                     for (int k = 0; k < drawprof::kStageCount; k++) {
                         snprintf(b, sizeof b, "%s%s %.0f", k ? ", " : "", drawprof::kStageNames[k], PPCTimer_tscToMicroseconds(t[k]) / 5000.0);
                         line += b;
+                    }
+                    {
+                        // GPU commands by time (hex PM4 opcode: 0x2D set context reg, 0x6D set resource, 0x69 ALU const,
+                        // 0x36 draw index 2, 0x2E draw auto, 0x6F/0x60s HLE commands; see LattePM4.h)
+                        std::vector<std::pair<uint64, int>> it;
+                        uint32 counts[256];
+                        for (int k = 0; k < 256; k++) { uint64 v = drawprof::g_itTicks[k].exchange(0); counts[k] = drawprof::g_itCount[k].exchange(0); if (v) it.push_back({v, k}); }
+                        std::sort(it.rbegin(), it.rend());
+                        std::string itLine;
+                        for (size_t k = 0; k < it.size() && k < 10; k++) {
+                            snprintf(b, sizeof b, "%s%02X %.0f ms (%u)", k ? ", " : "", it[k].second, PPCTimer_tscToMicroseconds(it[k].first) / 5000.0, counts[it[k].second] / 5);
+                            itLine += b;
+                        }
+                        log(Log::Info, "gpu commands, ms per second (count per second): %s", itLine.c_str());
                     }
                     double perDraw = draws ? PPCTimer_tscToMicroseconds(t[drawprof::kDrawTotal]) / double(draws) : 0;
                     if (uint64 a = drawprof::g_dmVbOutside.exchange(0), b = drawprof::g_dmUbOutside.exchange(0), c = drawprof::g_dmUbMisaligned.exchange(0); a | b | c)

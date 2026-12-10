@@ -35,5 +35,13 @@ struct Scope {
 	explicit Scope(Stage st) : s(st), t0(PPCTimer_getRawTsc()) {}
 	~Scope() { g_ticks[s].fetch_add(PPCTimer_getRawTsc() - t0, std::memory_order_relaxed); }
 };
+// time per PM4 command type (indirect buffers excluded: their contents are counted per command)
+inline std::atomic<uint64_t> g_itTicks[256];
+inline std::atomic<uint32_t> g_itCount[256];
+struct ItScope {
+	uint32_t code; uint64_t t0;
+	explicit ItScope(uint32_t c) : code(c), t0(c == 0x32 /*IT_INDIRECT_BUFFER_PRIV*/ ? 0 : PPCTimer_getRawTsc()) {}
+	~ItScope() { if (t0) { g_itTicks[code].fetch_add(PPCTimer_getRawTsc() - t0, std::memory_order_relaxed); g_itCount[code].fetch_add(1, std::memory_order_relaxed); } }
+};
 } // namespace drawprof
 #define DRAWPROF(stage) drawprof::Scope _drawprof_##stage(drawprof::stage)

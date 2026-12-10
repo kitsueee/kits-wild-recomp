@@ -1,3 +1,4 @@
+#include "Cafe/HW/Latte/Core/LatteDrawProfile.h"
 #include <deque>
 void LatteCP_processDeferredEOP(bool allowSubmit); // recomp: see LatteCP_itEventWriteEOP
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
@@ -1107,6 +1108,7 @@ void LatteCP_processCommandBuffer_continuousDrawPass(DrawPassContext& drawPassCt
 			if (itHeaderType == 3)
 			{
 				uint32 itCode = (itHeader >> 8) & 0xFF;
+				drawprof::ItScope _itScope(itCode); // recomp: per-command timing
 				uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 				LatteCMDPtr cmdData = cmd;
 				cmd += nWords;
@@ -1259,6 +1261,7 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
 			if (itHeaderType == 3)
 			{
 				uint32 itCode = (itHeader >> 8) & 0xFF;
+				drawprof::ItScope _itScope(itCode); // recomp: per-command timing
 				uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 				LatteCMDPtr cmdData = cmd;
 				cmd += nWords;
@@ -1534,6 +1537,7 @@ void LatteCP_ProcessRingbuffer()
 		if (itHeaderType == 3)
 		{
 			uint32 itCode = (itHeader >> 8) & 0xFF;
+				drawprof::ItScope _itScope(itCode); // recomp: per-command timing
 			uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 			cemu_assert(nWords < 128);
 			for (sint32 i=0; i<nWords; i++)
@@ -1843,6 +1847,7 @@ void LatteCP_DebugPrintCmdBuffer(uint32be* bufferPtr, uint32 size)
 		if (itHeaderType == 3)
 		{
 			uint32 itCode = (itHeader >> 8) & 0xFF;
+				drawprof::ItScope _itScope(itCode); // recomp: per-command timing
 			uint32 nWords = ((itHeader >> 16) & 0x3FFF) + 1;
 			uint32be* cmdData = bufferPtr;
 			bufferPtr += nWords;
