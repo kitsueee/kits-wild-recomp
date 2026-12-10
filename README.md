@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 62 of 85 checklist items done (73%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 63 of 85 checklist items done (74%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -65,7 +65,7 @@ What works today:
 - [x] Crash reports with the guest call stack (Windows and Linux)
 - [ ] Thread priority and core scheduling accuracy
 - [ ] Audio output (`snd_core`/AX voice mixing): currently silent
-- [ ] Movie playback (`h264`)
+- [x] Movie playback (`h264`): Cemu's h264 library with Android's libavc decoder (needs a test run)
 - [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
 - [ ] Touch screen and gyro (optional)
 - [ ] Wii Remote / Pro Controller (optional)
@@ -247,4 +247,4 @@ Building and running the game itself on a Mac comes with the port.
 
 ## Licensing
 
-Original code in this repository: MIT. `packs/FPS++` is from the Cemu community graphic packs (CC0-1.0); its authors are credited in `packs/README.md`. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).
+Original code in this repository: MIT. `packs/FPS++` is from the Cemu community graphic packs (CC0-1.0); its authors are credited in `packs/README.md`. The H.264 decoder in `third_party/cemu/dependencies/ih264d` is Android's libavc (Apache-2.0, see its `NOTICE`), as bundled by Cemu. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).

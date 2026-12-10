@@ -64,6 +64,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/gpu_capture.cpp
   runtime/src/settings.cpp
   runtime/src/game_paths.cpp
+  runtime/src/h264_glue.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp
   runtime/src/audio_out.cpp
@@ -78,8 +79,15 @@ file(GLOB CEMU_SOURCES CONFIGURE_DEPENDS
   third_party/cemu/Cafe/HW/Latte/LatteAddrLib/*.cpp
   third_party/cemu/Cafe/OS/libs/gx2/*.cpp
   third_party/cemu/Cafe/OS/libs/snd_core/*.cpp
+  third_party/cemu/Cafe/OS/libs/h264_avc/*.cpp
+  third_party/cemu/Cafe/OS/libs/h264_avc/parser/*.cpp
   third_party/cemu/Common/CafeStaticVar.cpp)
 target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
+# H.264 decoder for movies: Android's libavc (Apache-2.0, see third_party/cemu/dependencies/ih264d/NOTICE), as used by Cemu
+add_subdirectory(third_party/cemu/dependencies/ih264d EXCLUDE_FROM_ALL)
+set_property(TARGET ih264d PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")   # match the rest of the build
+set_property(TARGET ih264d PROPERTY POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(cafe_runtime PUBLIC ih264d)
 
 target_link_libraries(cafe_runtime PUBLIC rpxload)
 find_package(Threads REQUIRED)

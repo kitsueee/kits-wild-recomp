@@ -120,6 +120,7 @@ bool resolveGameFolders(std::vector<std::string>& dirs);
 void setCurrentGuestContext(PPCContext* ctx);
 // Audio (audio_glue.cpp)
 void sndCoreRegister();
+void h264Register();   // Cemu's h264 library (movies)
 void axFrameTick();
 uint64_t axFrameCount();
 int audioVolumeNow();

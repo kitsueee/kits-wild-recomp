@@ -26,6 +26,17 @@ inline void OSInitMutexEx(OSMutex*, void*) {}
 inline void OSInitMutex(OSMutex*) {}
 inline void OSLockMutex(OSMutex* m) { hostMutexFor(m).lock(); }
 inline void OSUnlockMutex(OSMutex* m) { hostMutexFor(m).unlock(); }
+
+// OSEvent used only by host-side library code (h264 decoder): host events keyed by address.
+struct OSEvent {
+    enum class EVENT_STATE : uint32 { STATE_NOT_SIGNALED = 0, STATE_SIGNALED = 1 };
+    enum class EVENT_MODE : uint32 { MODE_MANUAL = 0, MODE_AUTO = 1 };
+    uint8 opaque[0x28];
+};
+void OSInitEvent(OSEvent* ev, OSEvent::EVENT_STATE initialState, OSEvent::EVENT_MODE mode);
+void OSSignalEvent(OSEvent* ev);
+void OSResetEvent(OSEvent* ev);
+void OSWaitEvent(OSEvent* ev);
 }
 
 // scheduler hints from Cemu's interpreter; not needed with native threads
