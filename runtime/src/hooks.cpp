@@ -8,6 +8,8 @@
 #include <cstring>
 #include <algorithm>
 #include <vector>
+#include <string>
+#include <cstdio>
 
 namespace cafe {
 
@@ -59,6 +61,24 @@ void cameraKick(uint8_t* base, uint32_t ctl, float degrees) {
     (void)ty;
     cafe::log(cafe::Log::Info, "camera kick: turned %d positions and %d directions by %.0f degrees around (%.1f, %.1f)",
               positions, vectors, degrees, tx, tz);
+    // list the (x, z) pairs once, so mouse look can use fixed offsets
+    static bool s_listed = false;
+    if (!s_listed) {
+        s_listed = true;
+        std::string pos, dir;
+        for (size_t i = 0; i + 1 < g_kickFields.size(); i++) {
+            const uint32_t off = g_kickFields[i];
+            if (g_kickFields[i + 1] != off + 8) continue;
+            float x = rdf(base, ctl + off), z = rdf(base, ctl + off + 8);
+            char buf[16];
+            snprintf(buf, sizeof buf, "%u,", off);
+            if (std::fabs(x - tx) < 60 && std::fabs(z - tz) < 60) pos += buf;
+            else if (std::fabs(x) <= 1.05f && std::fabs(z) <= 1.05f) dir += buf;
+            i++;
+        }
+        cafe::log(cafe::Log::Info, "camera kick: position pairs at %s", pos.c_str());
+        cafe::log(cafe::Log::Info, "camera kick: direction pairs at %s", dir.c_str());
+    }
 }
 }
 
