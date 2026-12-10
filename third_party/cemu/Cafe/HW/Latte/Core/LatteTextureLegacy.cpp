@@ -224,6 +224,43 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
 
 		bool isDepthSampler = shaderContext->textureUsesDepthCompare[textureIndex];
 		// look for already existing texture
+		// recomp: remember the view found for each texture unit; reuse it while the unit's registers and the set of
+		// views are unchanged (most consecutive draws bind the same textures)
+		struct ViewMemo { uint32 words[6]; MPTR physAddr; bool depth; uint64 generation; LatteTextureView* view; };
+		static ViewMemo s_viewMemo[128];
+		extern uint64 g_latteTexViewGeneration;
+		const uint32 memoSlot = glBackendBaseTexUnit + textureIndex;
+		ViewMemo* memo = memoSlot < 128 ? &s_viewMemo[memoSlot] : nullptr;
+		if (memo && memo->view && memo->generation == g_latteTexViewGeneration && memo->depth == isDepthSampler &&
+			memo->physAddr == physAddr && memcmp(memo->words, &texRegister, sizeof(memo->words)) == 0)
+		{
+			LatteTextureView* textureView = memo->view;
+			g_renderer->texture_setLatteTexture(textureView, textureIndex + glBackendBaseTexUnit);
+			LatteTexture* baseTexture = textureView->baseTexture;
+			bool reload = LatteTC_HasTextureChanged(baseTexture);
+			if (baseTexture->swizzle != swizzle || ((viewFirstMip + viewNumMips) > 1 && baseTexture->physMipAddress != physMipAddr))
+				goto slowPath; // let the full path handle swizzle / mip address changes
+			if (reload)
+				LatteTexture_ReloadData(baseTexture);
+			if (baseTexture->reloadFromDynamicTextures)
+			{
+				LatteTexture_UpdateCacheFromDynamicTextures(baseTexture);
+				baseTexture->reloadFromDynamicTextures = false;
+			}
+			LatteTC_MarkTextureStillInUse(baseTexture);
+			if ((sint32)(LatteGPUState.drawCallCounter - baseTexture->lastUnflushedRTDrawcallIndex) < 2)
+			{
+				LatteGPUState.requiresTextureBarrier = true;
+				baseTexture->lastUnflushedRTDrawcallIndex = 0;
+			}
+			if (baseTexture->overwriteInfo.hasResolutionOverwrite == false)
+				LatteTexture_setEffectiveTextureScale(shaderContext->shaderType, textureIndex, 1.0f, 1.0f);
+			else
+				LatteTexture_setEffectiveTextureScale(shaderContext->shaderType, textureIndex,
+					(float)baseTexture->overwriteInfo.width / (float)baseTexture->width, (float)baseTexture->overwriteInfo.height / (float)baseTexture->height);
+			continue;
+		}
+	slowPath:
 		LatteTextureView* textureView;
 		if (!isDepthSampler)
 			textureView = LatteTextureViewLookupCache::lookup(physAddr, width, height, depth, pitch, viewFirstMip, viewNumMips, viewFirstSlice, viewNumSlices, format, dim);
@@ -236,6 +273,14 @@ void LatteTexture_updateTexturesForStage(LatteDecompilerShader* shaderContext, u
 			if (textureView == nullptr)
 				continue;
 			LatteGPUState.repeatTextureInitialization = true;
+		}
+		if (memo)
+		{
+			memcpy(memo->words, &texRegister, sizeof(memo->words));
+			memo->physAddr = physAddr;
+			memo->depth = isDepthSampler;
+			memo->generation = g_latteTexViewGeneration;
+			memo->view = textureView;
 		}
 
 #ifdef ENABLE_OPENGL
