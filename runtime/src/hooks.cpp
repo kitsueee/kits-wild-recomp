@@ -143,6 +143,45 @@ float currentElevation(uint8_t* base, uint32_t ctl) {
     return std::atan2(dy, std::sqrt(dx * dx + dz * dz));
 }
 
+// Rebuild the camera's facing from its eye and target, so a tilted eye also looks at Link from the new angle.
+// +504 is a 3x4 camera matrix (row-major, 16-byte rows) whose columns are the right, up and back axes and whose
+// last column is the eye. +5248 holds the inverse (rows are the axes, last column = -R * eye); it is only written
+// when its current contents match that layout.
+void cameraRebuildOrientation(uint8_t* base, uint32_t ctl) {
+    const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
+    const float ex = rdf(base, ctl + 516), ey = rdf(base, ctl + 532), ez = rdf(base, ctl + 548);
+    float bx = ex - tx, by = ey - ty, bz = ez - tz;                 // back axis: from target towards the eye
+    float bl = std::sqrt(bx * bx + by * by + bz * bz);
+    if (!std::isfinite(bl) || bl < 1e-3f) return;
+    bx /= bl; by /= bl; bz /= bl;
+    float rx = bz, ry = 0.0f, rz = -bx;                             // right = worldUp x back
+    float rl = std::sqrt(rx * rx + rz * rz);
+    if (rl < 1e-4f) return;                                         // looking straight up/down: leave it
+    rx /= rl; rz /= rl;
+    float ux = by * rz - bz * ry, uy = bz * rx - bx * rz, uz = bx * ry - by * rx;   // up = back x right
+    // camera matrix at +504: columns right, up, back
+    const float M[3][3] = {{rx, ux, bx}, {ry, uy, by}, {rz, uz, bz}};
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) wrf(base, ctl + 504 + r * 16 + c * 4, M[r][c]);
+    // inverse at +5248: rows right, up, back, translation -R * eye; check the layout first
+    const uint32_t V = ctl + 5248;
+    float cur[3][4];
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) cur[r][c] = rdf(base, V + r * 16 + c * 4);
+    bool ok = true;
+    for (int r = 0; r < 3 && ok; r++) {
+        float n = cur[r][0] * cur[r][0] + cur[r][1] * cur[r][1] + cur[r][2] * cur[r][2];
+        if (!std::isfinite(n) || std::fabs(n - 1.0f) > 0.05f) ok = false;
+        float t = -(cur[r][0] * ex + cur[r][1] * ey + cur[r][2] * ez);
+        if (!std::isfinite(cur[r][3]) || std::fabs(t - cur[r][3]) > 50.0f) ok = false;   // translation consistent with the eye
+    }
+    if (!ok) return;
+    const float R[3][3] = {{rx, ry, rz}, {ux, uy, uz}, {bx, by, bz}};
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) wrf(base, V + r * 16 + c * 4, R[r][c]);
+        wrf(base, V + r * 16 + 12, -(R[r][0] * ex + R[r][1] * ey + R[r][2] * ez));
+    }
+}
+
 void cameraSetElevation(uint8_t* base, uint32_t ctl, float elev) {
     const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
     auto place = [&](uint32_t px, uint32_t py, uint32_t pz) {
@@ -160,6 +199,7 @@ void cameraSetElevation(uint8_t* base, uint32_t ctl, float elev) {
     };
     for (uint32_t off : kEyeOffsets) place(ctl + off, ctl + off + 4, ctl + off + 8);
     place(ctl + 516, ctl + 532, ctl + 548);   // translation column of the camera matrix at +504
+    cameraRebuildOrientation(base, ctl);
 }
 
 // The game keeps its own elevation and rebuilds the eye from it during its update, easing it back to the default
