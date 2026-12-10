@@ -195,6 +195,56 @@ $fps = "C:\path\to\cemu\graphicPacks\downloadedGraphicPacks\BreathOfTheWild\Mods
 .\build-game\botw.exe "$t\00050000\101c9400" "$t\0005000e\101c9400" "$t\0005000c\101c9400" --seconds 30 2> run.log
 ```
 
+## Building (Linux)
+
+**Status: experimental.** The tools and the runtime compile on Linux (the project's own checks build them there), but the full game build has not been run on Linux yet. Sound output is Windows-only for now, so the game runs silently.
+
+Requires a C++20 compiler (Clang 17+ or GCC 13+), CMake 3.24+, Ninja, Git, Python 3, a Vulkan driver plus its development headers, and the X11/Wayland development packages GLFW needs. Other dependencies (fmt, glm, glslang, Boost, imgui, zstd) are downloaded by CMake.
+
+```bash
+# Debian/Ubuntu example
+sudo apt install build-essential clang cmake ninja-build git python3 libvulkan-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libxkbcommon-dev
+
+# 1. tools
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target cafe-recomp cafe-patchcheck
+
+# 2. generate the game code from YOUR executable (keep the output private)
+t=~/path/to/mlc01/usr/title
+./build/cafe-recomp "$t/0005000e/101c9400/code/U-King.rpx" ~/ppc hooks.txt
+#    optional FPS++ (from your own disk): add --patch /path/to/FPS++ --var '$fpsLimitNormal=360'
+
+# 3. build the game
+cmake -S . -B build-game -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_BUILD_TYPE=Release -DPPC_DIR=$HOME/ppc
+cmake --build build-game --target botw
+
+# 4. run (base, update, DLC title folders)
+./build-game/botw "$t/00050000/101c9400" "$t/0005000e/101c9400" "$t/0005000c/101c9400" 2> run.log
+```
+
+## Building (macOS, Apple Silicon)
+
+**Status: not supported yet (planned).** The recompiled game code is plain C++ and can be compiled for ARM, but the runtime still needs a Mac port:
+- sound through Core Audio instead of XAudio2;
+- memory mapping for Apple Silicon's 16 KB pages;
+- ARM versions of a few Intel-only parts of the Cemu code;
+- graphics through MoltenVK (Vulkan on Metal), where fast pipeline linking and direct memory access may not be available.
+
+The command-line tools (`cafe-recomp`, `cafe-patchcheck`) should already build. Requirements: Xcode command-line tools, CMake, Ninja, Git, Python 3 and the Vulkan SDK (includes MoltenVK), for example with Homebrew:
+
+```bash
+xcode-select --install
+brew install cmake ninja git python
+# Vulkan SDK (with MoltenVK): https://vulkan.lunarg.com/sdk/home#mac
+
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target cafe-recomp cafe-patchcheck
+```
+
+Building and running the game itself on a Mac comes with the port.
+
 ## Licensing
 
 Original code in this repository: MIT. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).
