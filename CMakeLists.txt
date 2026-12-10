@@ -197,7 +197,7 @@ add_library(cafe_patches STATIC recompiler/src/patches.cpp recompiler/src/patch_
 target_include_directories(cafe_patches PUBLIC recompiler/include third_party/cemu runtime/include)
 target_compile_definitions(cafe_patches PUBLIC FMT_HEADER_ONLY)
 set_target_properties(cafe_patches PROPERTIES CXX_STANDARD 20)   # Cemu code needs C++20
-target_link_libraries(cafe_patches PUBLIC fmt::fmt-header-only)
+target_link_libraries(cafe_patches PUBLIC fmt::fmt-header-only glm::glm)   # precompiled.h includes glm
 if(Boost_FOUND)
   target_include_directories(cafe_patches PUBLIC ${Boost_INCLUDE_DIRS})
 else()
