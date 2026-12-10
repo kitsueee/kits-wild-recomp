@@ -26,6 +26,9 @@ inline const char* kStageNames[kStageCount] = {"draw total", "shaders", "render 
 	"indices", "buffers", "pipeline", "descriptors", "render pass", "vk calls"};
 inline std::atomic<uint64_t> g_ticks[kStageCount];
 inline std::atomic<uint64_t> g_draws{0}, g_sequences{0};
+// direct memory access checks: buffers the imported range doesn't cover, uniform offsets Vulkan can't use
+inline std::atomic<uint64_t> g_dmVbOutside{0}, g_dmUbOutside{0}, g_dmUbMisaligned{0};
+inline std::atomic<uint32_t> g_dmLastVbOutside{0}, g_dmLastUbOutside{0}, g_dmLastUbMisaligned{0};
 
 struct Scope {
 	Stage s; uint64_t t0;

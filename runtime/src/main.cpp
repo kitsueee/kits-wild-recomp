@@ -186,6 +186,10 @@ int main(int argc, char** argv) {
                         line += b;
                     }
                     double perDraw = draws ? PPCTimer_tscToMicroseconds(t[drawprof::kDrawTotal]) / double(draws) : 0;
+                    if (uint64 a = drawprof::g_dmVbOutside.exchange(0), b = drawprof::g_dmUbOutside.exchange(0), c = drawprof::g_dmUbMisaligned.exchange(0); a | b | c)
+                        log(Log::Warn, "direct memory: %llu vertex buffers outside game memory (last %08X), %llu uniform buffers outside (last %08X), %llu misaligned uniform buffers (last %08X)",
+                            (unsigned long long)a, drawprof::g_dmLastVbOutside.load(), (unsigned long long)b, drawprof::g_dmLastUbOutside.load(),
+                            (unsigned long long)c, drawprof::g_dmLastUbMisaligned.load());
                     log(Log::Info, "draw path, ms per second: %s; %.0f draws/s, %.0f draw groups/s, %.1f us per draw",
                         line.c_str(), draws / 5.0, seqs / 5.0, perDraw);
                 }

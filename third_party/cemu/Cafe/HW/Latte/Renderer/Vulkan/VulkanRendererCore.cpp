@@ -1965,6 +1965,8 @@ void VulkanRenderer::draw_updateVertexBuffersDirectAccess()
 		if (m_state.currentVertexBinding[bufferIndex].offset == bufferAddress)
 			continue;
 		cemu_assert_debug(bufferAddress < 0x50000000);
+		if (bufferAddress < m_importedMemBaseAddress || bufferAddress >= 0x50000000) [[unlikely]]
+		{ drawprof::g_dmVbOutside++; drawprof::g_dmLastVbOutside = bufferAddress; }
 		VkBuffer attrBuffer = m_importedMem;
 		VkDeviceSize attrOffset = bufferAddress - m_importedMemBaseAddress;
 		vkCmdBindVertexBuffers(m_state.currentCommandBuffer, bufferIndex, 1, &attrBuffer, &attrOffset);
@@ -1989,6 +1991,10 @@ void VulkanRenderer::draw_updateUniformBuffersDirectAccess(LatteDecompilerShader
 			uniformSize = std::min<uint32>(uniformSize, buf.size);
 
 			cemu_assert_debug(physicalAddr < 0x50000000);
+			if (physicalAddr < m_importedMemBaseAddress || physicalAddr >= 0x50000000) [[unlikely]]
+			{ drawprof::g_dmUbOutside++; drawprof::g_dmLastUbOutside = physicalAddr; }
+			else if ((physicalAddr - m_importedMemBaseAddress) % m_featureControl.limits.minUniformBufferOffsetAlignment) [[unlikely]]
+			{ drawprof::g_dmUbMisaligned++; drawprof::g_dmLastUbMisaligned = physicalAddr; }
 
 			uint32 bufferIndex = i;
 			cemu_assert_debug(bufferIndex < 16);
