@@ -205,6 +205,11 @@ The project went from nothing to the recompiled game booting and rendering into 
    - **Camera candidates** (consumers of the processed copies):
      - `02D7F8E0`, plus `02DE41BC`/`02DE4160` (called from `02D7FA74`/`02D7FB24`), read `41C085A0` once per frame. Call chain: `037A5110` <- `037A65C0` <- `0378B71C`.
      - `02E58D1C` reads `41C08D48` 318 times; called from `02C009C4` <- `037B89E8`.
+   - **Steps 3-6 (camera search, entry hooks, camera object probes):**
+     - The camera object (r3 of `03B0E264`/`03B0E3A8`/`03B0E76C`) holds the derived view data: look direction at +1008, view matrix at +992..+1056, position at +108.
+     - `03B128E0` positions the camera every frame. Its r4 points to the camera's **view matrix** (row-major 3x4: rows are the camera axes, translation = -R*eye), followed by the eye position at +52/+60. That block sits right after the camera's own right-stick copy.
+     - The view matrix is set each frame by `030BF280` (a matrix-set helper), called from `0318FF8C` <- `02C07714` <- `02C08CC0` <- `02C08E0C` <- `03416240`. The eye position is set by `02C0747C` in the same chain. That chain is the camera controller update, and the controller's yaw/pitch state is upstream of it.
+     - The recompiler now supports entry hooks (`hooks.txt`). Mouse look will use one to add mouse rotation where the controller computes its orientation.
    - **Next:**
      - read the generated code for these candidates (in the local `ppc` output) to see which one turns the stick into a yaw/pitch change;
      - find the camera angle fields it writes (memory snapshots while spinning: floats changing at a steady rate);
