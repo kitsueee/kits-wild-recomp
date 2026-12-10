@@ -603,6 +603,11 @@ static std::deque<DeferredEOP> s_deferredEOP;
 
 static bool LatteCP_deferEOP()
 {
+	// off by default: it makes the game wait for the real GPU every frame (~3 ms at 80 fps), and the broken
+	// objects it was meant to fix turned out to be a descriptor rebinding bug. CAFE_DM_DEFER=1 turns it on.
+	static const bool s_enabled = [] { const char* e = getenv("CAFE_DM_DEFER"); return e && e[0] == '1'; }();
+	if (!s_enabled)
+		return false;
 	auto* vk = VulkanRenderer::GetInstance();
 	return vk && vk->UsesHostMemoryForCache();
 }
