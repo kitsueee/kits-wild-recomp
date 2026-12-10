@@ -87,6 +87,10 @@ target_sources(cafe_runtime PRIVATE ${CEMU_SOURCES})
 add_subdirectory(third_party/cemu/dependencies/ih264d EXCLUDE_FROM_ALL)
 set_property(TARGET ih264d PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")   # match the rest of the build
 set_property(TARGET ih264d PROPERTY POSITION_INDEPENDENT_CODE ON)
+# its x86 fast paths use SSSE3/SSE4.1/SSE4.2 intrinsics; Clang and GCC (incl. clang-cl) need the target features enabled
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64" AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+  target_compile_options(ih264d PRIVATE -msse4.2)
+endif()
 target_link_libraries(cafe_runtime PUBLIC ih264d)
 
 target_link_libraries(cafe_runtime PUBLIC rpxload)
