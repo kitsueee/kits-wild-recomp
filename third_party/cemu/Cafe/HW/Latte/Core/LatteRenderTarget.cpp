@@ -715,6 +715,8 @@ void LatteRenderTarget_trackUpdates()
 	}
 }
 
+std::atomic<uint64> g_lastPresentUs{0};
+
 void LatteRenderTarget_itHLESwapScanBuffer()
 {
 	performanceMonitor.cycle[performanceMonitor.cycleIndex].frameCounter++;
@@ -723,7 +725,11 @@ void LatteRenderTarget_itHLESwapScanBuffer()
 	LattePerformanceMonitor_frameEnd();
 	FrameBenchmarkHelper::FrameEnd();
 	LatteGPUState.frameCounter++;
+	// recomp: time spent presenting, for the status log (runtime/src/main.cpp)
+	extern std::atomic<uint64> g_lastPresentUs;
+	uint64 presentStart = PPCTimer_getRawTsc();
 	g_renderer->SwapBuffers(true, true);
+	g_lastPresentUs = PPCTimer_tscToMicroseconds(PPCTimer_getRawTsc() - presentStart);
 
 	catchOpenGLError();
 	performanceMonitor.gpuTime_frameTime.beginMeasuring();

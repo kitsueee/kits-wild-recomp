@@ -9,6 +9,8 @@
 #include "Cafe/OS/libs/TCL/TCL.h"
 #include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
+#include <atomic>
+extern std::atomic<uint64> g_lastPresentUs;   // LatteRenderTarget.cpp
 #include <chrono>
 #include <cstdlib>
 #include <thread>
@@ -170,6 +172,10 @@ int main(int argc, char** argv) {
                 uint32 prevCycle = (pm.cycleIndex + PERFORMANCE_MONITOR_TRACK_CYCLES - 1) % PERFORMANCE_MONITOR_TRACK_CYCLES;
                 log(Log::Info, "gpu: %u frames, %u draws in the last second; shaders compiled VS %u PS %u GS %u",
                     pm.cycle[prevCycle].frameCounter, pm.cycle[prevCycle].drawCallCounter, pm.numCompiledVS, pm.numCompiledPS, pm.numCompiledGS);
+                auto ms = [](LattePerfStatTimer& t) { return PPCTimer_tscToMicroseconds(t.getPreviousFrameValue()) / 1000.0; };
+                log(Log::Info, "gpu thread, last frame: total %.2f ms, idle (waiting for CPU) %.2f ms, fence wait %.2f ms, waiting for async/readback %.2f ms, present %.2f ms",
+                    ms(pm.gpuTime_frameTime), ms(pm.gpuTime_idleTime), ms(pm.gpuTime_fenceTime), ms(pm.gpuTime_waitForAsync),
+                    g_lastPresentUs.load() / 1000.0);
             }
             if (screenshotEvery > 0 && std::chrono::steady_clock::now() - lastShot > std::chrono::seconds(screenshotEvery)) {
                 lastShot = std::chrono::steady_clock::now();
