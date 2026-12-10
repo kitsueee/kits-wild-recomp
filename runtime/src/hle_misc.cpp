@@ -248,7 +248,7 @@ void cameraPitchProbe() {
     uint32_t ctl = 0;
     for (int i = 0; i < nc; i++) if (caps[i].func == 0x02C07C84) ctl = caps[i].r[0];
     if (!ctl) { log(Log::Info, "camera pitch: controller update not seen"); return; }
-    const uint32_t n = 0x2000 / 4;
+    const uint32_t n = 0x3000 / 4;   // a bit past the 8 KB mapped so far
     std::vector<float> v0(n), d1(n);
     g_probeRy = 0.6f; g_pitchProbe = true;
     std::this_thread::sleep_for(300ms);
@@ -261,9 +261,13 @@ void cameraPitchProbe() {
     std::this_thread::sleep_for(400ms);
     g_pitchProbe = false;
     int shown = 0;
-    for (uint32_t i = 0; i < n && shown < 120; i++) {
+    const float tx = f(ctl + 1980), ty = f(ctl + 1984), tz = f(ctl + 1988);
+    for (uint32_t i = 0; i < n && shown < 150; i++) {
         float v = f(ctl + i * 4), d2 = v - v0[i];
         if (!std::isfinite(v) || d1[i] == 0.0f) continue;
+        // skip the eye/target coordinates and the camera matrices already mapped: look for the elevation state
+        if (std::fabs(v - tx) < 80 || std::fabs(v - ty) < 80 || std::fabs(v - tz) < 80) continue;
+        if ((i * 4 >= 504 && i * 4 < 552) || (i * 4 >= 5248 && i * 4 < 5296)) continue;
         if (d1[i] * d2 < 0.0f && std::fabs(d2) > 0.3f * std::fabs(d1[i]) && std::fabs(d2) < 3.0f * std::fabs(d1[i])) {
             log(Log::Info, "camera pitch: +%u = %g, change up %+g, down %+g", i * 4, v, d1[i], d2);
             shown++;

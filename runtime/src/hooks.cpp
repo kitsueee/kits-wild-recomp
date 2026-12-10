@@ -261,8 +261,10 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
         }
         g_mouseOn = s_mouse.enabled;
     }
-    if (address == 0x02C0747C && g_mouseOn)
-        cameraApplyPitch(base, ctx.r[3]);   // every frame, so the game's re-centering can't pull it back
+    // up/down mouse look is switched off until the game's own elevation value is located (see the pitch probe):
+    // moving the eye and rebuilding the facing matrix fought the game's camera state (spin, then snap back)
+    (void)&cameraApplyPitch;
+    g_pitch.pendingDeg = 0;
     if (g_capture.load(std::memory_order_relaxed)) {
         // remember the arguments of the first call of each hooked function
         int n = g_capCount.load();
