@@ -178,6 +178,14 @@ void cameraObjectSearch() {
     }
     log(Log::Info, "camera object: %d values near the camera arguments reverse with the stick", shown);
     g_probeRx = kStickProbeX;
+    // Who writes the camera position and the angle-like values? (offsets from the camera object passed to 03B0E76C)
+    for (int i = 0; i < nc; i++) {
+        if (caps[i].func != 0x03B0E76C) continue;
+        const uint32_t cam = caps[i].r[0];
+        std::vector<uint32_t> w = {cam + 108, cam + 116, cam - 504, cam + 592, cam + 656, cam + 672, cam + 720, cam + 752};
+        log(Log::Info, "camera object: watching writers of the position (+108) and angle candidates (-504 +592 +656 +672 +720 +752) of %08X", cam);
+        cafe::watchStart(w, 5);
+    }
 }
 }
 namespace cafe {
