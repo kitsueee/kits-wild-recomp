@@ -48,6 +48,7 @@ struct Program {
     uint32_t CB = 0, CE = 0;                               // code cave [CB, CE), translated with the game
     std::vector<uint8_t> cave;
     std::unordered_set<uint32_t> resumePoints;             // game addresses that cave code jumps back into
+    std::vector<uint32_t> caveCodePtrs;                     // cave data words that point at game code
     bool inCave(uint32_t a) const { return a >= CB && a < CE; }
     // "lis rX,hi / addi rX,rX,lo / mtctr rX" right before pc: the constant CTR target, or 0
     uint32_t constCtrBefore(uint32_t pc) const {
@@ -148,7 +149,16 @@ private:
             if (isBC(w) && !lk(w) && inFunc(bcTarget(w, pc))) labels.insert(bcTarget(w, pc));
             auto t = P.tables.find(pc);
             if (t != P.tables.end()) for (auto x : t->second->targets) if (inFunc(x)) labels.insert(x);
+            if (isB(w) && lk(w) && P.inCave(realTarget(pc, w)))
+                for (auto x : P.caveCodePtrs) if (inFunc(x) && x != pc + 4) labels.insert(x);
         }
+    }
+    // after a call into the code cave: continue where the cave code set LR to, if it changed it
+    void caveReturn(uint32_t pc) {
+        L(fmt("if (ctx.lr != 0x%08X) {", pc + 4));
+        for (auto x : P.caveCodePtrs) if (inFunc(x) && x != pc + 4) L(fmt("\tif (ctx.lr == 0x%08X) goto loc_%08X;", x, x));
+        L(fmt("\t{ uint32_t t = ctx.lr; PPC_CALL_INDIRECT(t, 0x%08X); return; }", pc));
+        L("}");
     }
 
     // ---- small emit helpers ----
@@ -310,7 +320,11 @@ private:
     // ---- branches ----
     bool emitB(uint32_t pc, uint32_t w) {
         uint32_t t = realTarget(pc, w);
-        if (lk(w)) { L(fmt("ctx.lr = 0x%08X;", pc + 4)); callTarget(pc, t); return false; }
+        if (lk(w)) {
+            L(fmt("ctx.lr = 0x%08X;", pc + 4)); callTarget(pc, t);
+            if (P.inCave(t) && !P.inCave(pc)) caveReturn(pc);
+            return false;
+        }
         if (inFunc(t)) { L(fmt("goto loc_%08X;", t)); return true; }
         st.tailCalls++;
         callTarget(pc, t); L("return;");
@@ -733,6 +747,12 @@ CodegenStats generate(const rpx::Module& m, const Analysis& A, const CodegenOpti
         P.cave = opt.caveBytes;
         for (auto& f : opt.caveFunctions) P.funcStarts.insert(f.start);
         P.resumePoints.insert(opt.resumePoints.begin(), opt.resumePoints.end());
+        // cave code can "return" to a different game address by loading LR from a pointer (FPS++ skips the
+        // game's vsync wait this way), so every game address stored in the cave is a possible return point
+        for (uint32_t a = P.CB; a + 4 <= P.CE; a += 4) {
+            uint32_t v = P.word(a);
+            if (v >= P.TS && v < P.TE && !(v & 3)) P.caveCodePtrs.push_back(v);
+        }
     }
     // imports used by patches: reuse the game's own import entry when it imports the same function
     struct FuncImport { std::string library, name; uint32_t stub; };
