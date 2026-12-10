@@ -197,6 +197,7 @@ void stickProbeScanNow() {
     if (!getenv("CAFE_STICK_PROBE")) return;
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") { cafe::cameraKickRequest(); return; }
     static const bool s_camobj = std::string(getenv("CAFE_STICK_PROBE")) == "camobj";
     if (s_camobj) std::thread([] { cameraObjectSearch(); }).detach();
     else if (s_camera) std::thread([] { cameraAngleSearch(); }).detach();
@@ -217,7 +218,9 @@ HLE_FUNC(vpad, VPADRead) {
     // CAFE_STICK_PROBE=1: hold the right stick at a marker value and, after 15 s, list every place in
     // memory that holds it when F7 is pressed (to find where the game keeps camera input)
     static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;
-    if (s_probe) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
+    // (camkick leaves the stick alone so the turn test is the only thing moving the camera)
+    static const bool s_kickOnly = s_probe && std::string(getenv("CAFE_STICK_PROBE")) == "camkick";
+    if (s_probe && !s_kickOnly) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);

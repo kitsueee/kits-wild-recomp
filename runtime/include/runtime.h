@@ -124,6 +124,7 @@ void stickProbeScanNow();
 constexpr int kMaxHookCaptures = 16;
 struct HookCapture { uint32_t func; uint32_t r[8]; };
 void hookCaptureStart();
+void cameraKickRequest();   // CAFE_STICK_PROBE=camkick + F7: turn the camera 30 degrees inside its update
 int hookCaptureStop(const HookCapture** out);
 void watchStart(const std::vector<uint32_t>& guestAddrs, int seconds);   // debugging watchpoints (core.cpp, Windows)   // debugging: CAFE_STICK_PROBE (hle_misc.cpp)
 uint32_t currentCoreId();
