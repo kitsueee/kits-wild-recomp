@@ -342,6 +342,41 @@ void cameraPitchStateProbe() {
     g_probeRy = 0.0f; std::this_thread::sleep_for(2500ms);
     g_pitchProbe = false;
 }
+// Pitch angle test (CAFE_STICK_PROBE=campitch3, F7, standing still with the normal camera): +13800 in the camera
+// controller looked like the up/down angle in degrees. Watch who writes it while tilting, then force it 15 degrees
+// higher for 1.5 s and lower for 1.5 s, logging the camera's actual elevation, then let go and see whether it stays.
+extern std::atomic<float> g_pitchForceDeg;
+extern std::atomic<uint32_t> g_pitchCtl;
+void cameraPitchForceTest() {
+    using namespace std::chrono_literals;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    const uint32_t ctl = g_pitchCtl.load();
+    if (!ctl) { log(Log::Info, "pitch test: camera update not seen yet"); return; }
+    auto elev = [&] {
+        float tx = f(ctl + 1980), ty = f(ctl + 1984), tz = f(ctl + 1988);
+        float dx = f(ctl + 652) - tx, dy = f(ctl + 656) - ty, dz = f(ctl + 660) - tz;
+        return std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * 57.29578f;
+    };
+    auto report = [&](const char* what) {
+        log(Log::Info, "pitch test: %-22s angle(+13800) %7.2f  +13852 %6.3f  +3984 %6.3f  eye elevation %7.2f",
+            what, f(ctl + 13800), f(ctl + 13852), f(ctl + 3984), elev());
+    };
+    report("start");
+    cafe::watchStart({ctl + 13800, ctl + 13852}, 2);
+    g_pitchProbe = true;
+    g_probeRy = 0.6f;  std::this_thread::sleep_for(500ms);
+    g_probeRy = -0.6f; std::this_thread::sleep_for(500ms);
+    g_probeRy = 0.0f;  std::this_thread::sleep_for(1200ms);
+    report("after stick tilt");
+    const float a0 = f(ctl + 13800);
+    for (float delta : {15.0f, -15.0f}) {
+        g_pitchForceDeg = a0 + delta;
+        for (int i = 0; i < 6; i++) { std::this_thread::sleep_for(250ms); report(delta > 0 ? "forced +15" : "forced -15"); }
+    }
+    g_pitchForceDeg = NAN;
+    for (int i = 0; i < 6; i++) { std::this_thread::sleep_for(250ms); report("released"); }
+    g_pitchProbe = false;
+}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
@@ -349,6 +384,7 @@ void stickProbeScanNow() {
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch") { std::thread([] { cameraPitchProbe(); }).detach(); return; }
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch3") { std::thread([] { cameraPitchForceTest(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch2") { std::thread([] { cameraPitchStateProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camease") { std::thread([] { cameraEaseProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") {

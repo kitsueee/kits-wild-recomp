@@ -316,9 +316,17 @@ void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
 }
 }
 
+// pitch test (CAFE_STICK_PROBE=campitch3): while set, the controller's pitch angle (+13800, degrees) is forced
+// to this value at the start of each camera update; NaN = off
+std::atomic<float> g_pitchForceDeg{NAN};
+std::atomic<uint32_t> g_pitchCtl{0};
+
 bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
     using namespace cafe;
     if (address == 0x02C07C84) {
+        g_pitchCtl = ctx.r[3];
+        if (float f = g_pitchForceDeg.load(); !std::isnan(f) && looksLikeOrbitController(base, ctx.r[3]))
+            wrf(base, ctx.r[3] + 13800, f);
         if (g_kickPending.exchange(0))
             cameraKick(base, ctx.r[3], 30.0f);
         // mouse look: turn the camera by exactly the mouse movement since the last frame
