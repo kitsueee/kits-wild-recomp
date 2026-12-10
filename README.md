@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 58 of 84 checklist items done (69%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 59 of 85 checklist items done (69%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -82,7 +82,8 @@ Current state: the recompiled game boots, creates its threads, loads its data fi
 - [x] Sound: AX mixer (from Cemu) and XAudio2 output, audio settings
 - [x] Internal resolution up to 4K (Settings > Graphics)
 - [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
-- [ ] Cemu code patches (`.asm`) in mods: read `rules.txt`/`patch_*.asm`, assemble, apply at recompile time (needed for FPS++)
+- [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
+- [ ] Cemu code patches: apply at recompile time (cave code, split points, system calls)
 - [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [ ] Instant 1:1 up/down (skip the game's camera easing) and checks in special camera modes (aiming, gliding, horse)

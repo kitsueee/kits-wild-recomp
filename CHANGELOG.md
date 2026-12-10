@@ -102,6 +102,16 @@ The project went from nothing to the recompiled game booting and rendering into 
 - **No "Compiling shaders / pipelines" popups.** Cemu's corner popups are hidden; `CAFE_SHADER_OVERLAY=1` shows them for debugging.
 - Planned next: translating the game's shaders ahead of time from the user's own game files, kept only on the user's PC.
 
+### Code patches (FPS++), stage 1: reading and assembling
+- **Cemu-style code patches can now be read and assembled.**
+  - The `cafe_patches` library reads a pack's `rules.txt` presets: `[Default]` values, `[Preset]` with category, default and condition, and per-category choices.
+  - It reads its `patch_*.asm` / `patches.txt` files: groups with `moduleMatches`, `.origin = codecave`, `0xADDR = ...` edits, labels (including labels at game addresses), named constants, `$preset` variables, `import.<lib>.<func>` and `@ha/@l` expressions.
+  - It assembles everything with Cemu's PPC assembler (MPL-2.0), imported into `third_party/cemu/Cemu/PPCAssembler` with Cemu's expression parser.
+- The result is a list of edits to the game's code and data, a code cave image at `0x01800000` (where Cemu puts it), the cave's code entry points, the game addresses cave code jumps back into, and placeholder addresses for system functions.
+- **`cafe-patchcheck <pack folder>`** prints all of that for a pack. On the user's installed FPS++ it reports 0 errors: 49 edits to the game, 2.6 KB of cave code with 62 entry points, 2 jump-back points and 2 system calls, with the default presets (Normal Settings, 60 FPS limit).
+- Only groups made for U-King.rpx v208 are used (Cemu module value `0x6267BFD0`). Mods are read from the user's own disk; nothing from them is added to the repository.
+- Next: recompiling with the patches applied (cave code translated as extra functions, game functions split at the jump-back points, system calls connected to the runtime), then lifting the 30 fps cap.
+
 ### Mouse look (first version: left/right)
 - **Shooter-style mouse look** (Settings > Mouse, off by default). While you play, the cursor is captured and raw mouse movement (no Windows acceleration) turns the camera left and right by exactly `0.022 x sensitivity` degrees per mouse count, the usual PC-shooter scale. The page also shows cm per full turn at 400/800/1600 DPI. The mouse is released for the settings menu and when the window loses focus. Movement made while the game isn't updating the camera (pause menu, loading) is dropped rather than applied all at once later.
 - **How it works.** An entry hook on the camera controller's update (`02C07C84`, listed in `hooks.txt`) runs every frame. Each eye-position copy in the controller is turned around the orbit target (Link), and each stored facing direction is turned in place by the frame's mouse angle. A turn test confirmed that the game keeps the new angle and that the view stays correct. The right stick still works alongside the mouse.
