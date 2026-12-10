@@ -298,6 +298,8 @@ void cameraApplyPitch(uint8_t* base, uint32_t ctl) {
 namespace cafe {
 // VPADRead: right-stick up/down that steers the game's camera to the mouse's elevation (0 when nothing to do).
 bool mouseLookPitchStick(float& ry) {
+    (void)ry;
+    return false;   // up/down now sets the game's angle directly (see ppcEntryHook)
     if (!g_mouseOn || !g_pitchValid.load() || !mouseLookCaptured()) return false;
     const float err = g_pitchGame.load() - g_pitchTarget.load();   // >0: eye too high -> look up -> stick up
     if (std::fabs(err) < 0.25f) { ry = 0.0f; return true; }
@@ -341,22 +343,26 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                 if (s_mouse.invertX) deg = -deg;
                 cameraTurn(base, ctx.r[3], deg);
             }
-            // Up/down: the game keeps its own elevation and eases it back, so instead of writing it, keep a target
-            // elevation (moved only by the mouse) and let VPADRead steer the game's own stick toward it.
+            // Up/down: set the camera controller's own up/down angle (+13800, degrees; found with the campitch2/3
+            // probes) directly, 1:1 with the mouse. The game builds the eye from it this frame, so there's no easing
+            // delay. The angle is held while the mouse is in charge; the right stick (or the game moving the angle
+            // itself, e.g. a camera mode change) hands control back until the mouse moves again.
             {
                 const uint32_t ctl = ctx.r[3];
                 if (looksLikeOrbitController(base, ctl)) {
-                    float game = currentElevation(base, ctl) * 180.0f / kPi;   // eye elevation, degrees
+                    const float game = rdf(base, ctl + 13800);
                     float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
                     if (s_mouse.invertY) deg = -deg;
-                    float target = g_pitchValid.load() ? g_pitchTarget.load() : game;
-                    target += deg;
-                    target = std::fmin(std::fmax(target, game - 30.0f), game + 30.0f);   // no wind-up beyond what the game follows
-                    target = std::fmin(std::fmax(target, -70.0f), 80.0f);
-                    g_pitchGame = game;
-                    g_pitchTarget = target;
-                    g_pitchValid = true;
-
+                    bool valid = g_pitchValid.load();
+                    if (valid && std::fabs(game - g_pitchGame.load()) > 4.0f) valid = false;   // the game moved it
+                    if (valid || deg != 0.0f) {
+                        float target = (valid ? g_pitchTarget.load() : game) + deg;
+                        target = std::fmin(std::fmax(target, -70.0f), 80.0f);
+                        wrf(base, ctl + 13800, target);
+                        g_pitchTarget = target;
+                        g_pitchGame = target;   // what the game should still hold next frame
+                        g_pitchValid = true;
+                    }
                 } else {
                     g_pitchValid = false;
                 }
