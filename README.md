@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 63 of 85 checklist items done (74%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 64 of 85 checklist items done (75%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -102,9 +102,9 @@ What works today:
 - [ ] In-game rendering correct
 
 ### Step 5: Breath of the Wild specifics
-- [ ] Import existing Cemu saves
+- [x] Import existing saves (e.g. Cemu's): Settings > About > Import save, or `--import-save <folder>`; current saves are backed up first
 - [x] Boot with no existing save (new game: "Press A" prompt and intro)
-- [ ] Saving and loading a new game verified
+- [ ] Saving and loading a new game verified (autosaves and manual saves are written; loading still to confirm)
 - [x] Correct game speed: frames capped at 30 fps like the console (`--fps`) without FPS++
 - [ ] Timing and physics fixes
 - [x] High frame rates at correct game speed with the included FPS++ pack built in at recompile time

@@ -6,6 +6,7 @@
 // the control on the right.
 #include "Common/precompiled.h"
 #include "settings.h"
+#include "runtime.h"
 #include "config/CemuConfig.h"
 #include "WindowSystem.h"
 #include "imgui/imgui_extension.h"
@@ -72,7 +73,7 @@ void applyToRenderer(const UserSettings& s) {
 bool sameSettings(const UserSettings& a, const UserSettings& b) {
     const auto &da = a.display, &db = b.display;
     const auto &ca = a.color, &cb = b.color;
-    if (a.game.base != b.game.base || a.game.update != b.game.update || a.game.dlc != b.game.dlc) return false;
+    if (a.game.base != b.game.base || a.game.update != b.game.update || a.game.dlc != b.game.dlc || a.game.importSave != b.game.importSave) return false;
     if (a.mods.size() != b.mods.size()) return false;
     for (size_t i = 0; i < a.mods.size(); i++)
         if (a.mods[i].folder != b.mods[i].folder || a.mods[i].enabled != b.mods[i].enabled) return false;
@@ -591,8 +592,27 @@ void pageControls() {
     ImGui::PopStyleVar();
 }
 
-void pageAbout() {
+void pageAbout(UserSettings& n) {
     pageHeader("About", nullptr);
+    sectionLabel("SAVES");
+    ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+    ImGui::TextWrapped("Saves are kept in the save folder next to settings.ini. To bring over an existing save (for example "
+                       "from Cemu: mlc01/usr/save/00050000/101c9400), pick its folder; it's copied in on the next start and "
+                       "your current saves are moved to a save_backup folder first.");
+    ImGui::PopStyleColor();
+    if (pillButton("Import save...", true)) {
+        std::string d = cafe::pickSaveFolder();
+        if (!d.empty()) n.game.importSave = d;
+    }
+    if (!n.game.importSave.empty()) {
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+        ImGui::TextWrapped("Will be imported on the next start: %s", n.game.importSave.c_str());
+        ImGui::PopStyleColor();
+        if (pillButton("Cancel import")) n.game.importSave.clear();
+    }
+    ImGui::Dummy(ImVec2(0, 10 * g_scale));
+    sectionLabel("ABOUT");
     ImGui::TextWrapped("Breath of the Wild, statically recompiled from the Wii U version (v1.5.0) and running natively on PC.");
     ImGui::Dummy(ImVec2(0, 6 * g_scale));
     ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
@@ -736,7 +756,7 @@ void settingsUiRender() {
             case kOverlay: pageOverlay(n); break;
             case kAudio: pageAudio(n, s_atStart); break;
             case kControls: pageControls(); break;
-            case kAbout: pageAbout(); break;
+            case kAbout: pageAbout(n); break;
             }
             ImGui::PopItemWidth();
             ImGui::Dummy(ImVec2(0, 8 * g_scale));

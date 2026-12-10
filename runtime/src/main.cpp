@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> dirs;
     int runSeconds = 0;
     bool fpsArgGiven = false;
+    std::string importFrom;
     int screenshotEvery = 0;   // seconds; 0 = off
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--trace-hle")) g_traceHle = true;
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
             GetConfig().overlay.drawcalls = true;
         }
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) runSeconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--import-save") && i + 1 < argc) importFrom = argv[++i];
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) {   // 30 (default, console speed) or 60
             int fps = atoi(argv[++i]);
             fpsArgGiven = true;
@@ -99,6 +101,15 @@ int main(int argc, char** argv) {
         // FPS++ sets the swap interval itself and scales game speed to the real frame rate
         g_minSwapInterval = 0;
         log(Log::Info, "FPS++ is built in: frame rate is up to FPS++ and the frame rate cap setting");
+    }
+    // save import: --import-save <folder>, or one queued from the settings menu (applied before the game starts)
+    {
+        UserSettings s = settingsGet();
+        if (importFrom.empty()) importFrom = s.game.importSave;
+        if (!importFrom.empty()) {
+            importSave(importFrom);
+            if (!s.game.importSave.empty()) { s.game.importSave.clear(); settingsSet(s); }
+        }
     }
     // game folders: command line, else settings.ini [game], else (Windows) a folder picker; remembered afterwards
     if (!resolveGameFolders(dirs)) {

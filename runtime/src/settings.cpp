@@ -110,7 +110,10 @@ std::string serialize(const UserSettings& s) {
          "; be inside an emulator. Leave empty to be asked on start. Command-line folders override these.\n"
          "base = " << s.game.base << "\n"
          "update = " << s.game.update << "\n"
-         "dlc = " << s.game.dlc << "\n\n";
+         "dlc = " << s.game.dlc << "\n"
+         "; Set to a save folder (e.g. Cemu's mlc01/usr/save/00050000/101c9400) to copy it into ./save on the next\n"
+         "; start. Current saves are moved to save_backup_<date>_<time> first. Cleared after importing.\n"
+         "import_save = " << s.game.importSave << "\n\n";
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
          "; Mods are applied when the game starts.\n";
@@ -158,6 +161,7 @@ void parse(const std::string& text, UserSettings& out) {
             if (key == "base") out.game.base = raw;
             else if (key == "update") out.game.update = raw;
             else if (key == "dlc") out.game.dlc = raw;
+            else if (key == "import_save") out.game.importSave = raw;
             continue;
         }
         kv[section + "." + key] = val;

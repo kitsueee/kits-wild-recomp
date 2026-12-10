@@ -71,6 +71,7 @@ struct GameSettings {
     std::string base;     // base game title folder (contains code/, content/, meta/)
     std::string update;   // update v208 title folder (its code/ holds U-King.rpx)
     std::string dlc;      // optional DLC title folder (contains content/)
+    std::string importSave;   // save folder to copy into ./save on the next start (then cleared)
 };
 
 struct UserSettings {

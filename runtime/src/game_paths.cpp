@@ -2,6 +2,7 @@
 // with a folder picker and remember the answer. No emulator install is needed: any folders with the right layout work.
 #include "runtime.h"
 #include "settings.h"
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -102,5 +103,39 @@ bool resolveGameFolders(std::vector<std::string>& dirs) {
     }
     return true;
 }
+
+// Copies an existing save (for example Cemu's mlc01/usr/save/00050000/101c9400) into ./save/user. The current
+// saves are moved to save_backup_<date>_<time>/ first, so nothing is lost. Returns false if nothing was copied.
+bool importSave(const std::string& from) {
+    std::error_code ec;
+    fs::path src = from;
+    if (fs::is_directory(src / "user")) src /= "user";
+    else if (!(fs::is_directory(src / "80000001") || fs::is_directory(src / "common"))) {
+        log(Log::Error, "save import: %s has no user, 80000001 or common folder", from.c_str());
+        return false;
+    }
+    fs::path dst = fs::path("save") / "user";
+    if (fs::exists(dst) && !fs::is_empty(dst, ec)) {
+        char name[64];
+        time_t t = time(nullptr);
+        strftime(name, sizeof name, "save_backup_%Y%m%d_%H%M%S", localtime(&t));
+        fs::rename("save", name, ec);
+        if (ec) { log(Log::Error, "save import: could not back up the current saves (%s)", ec.message().c_str()); return false; }
+        log(Log::Info, "save import: current saves moved to %s", name);
+    }
+    fs::create_directories(dst, ec);
+    fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    if (ec) { log(Log::Error, "save import: copy failed (%s)", ec.message().c_str()); return false; }
+    log(Log::Info, "save import: copied %s into save/user", src.string().c_str());
+    return true;
+}
+
+#if defined(_WIN32)
+std::string pickSaveFolder() {
+    return pickFolder(L"Save folder to import (for Cemu: mlc01\\usr\\save\\00050000\\101c9400)");
+}
+#else
+std::string pickSaveFolder() { return {}; }
+#endif
 
 } // namespace cafe
