@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 64 of 85 checklist items done (75%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 65 of 86 checklist items done (76%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -17,7 +17,7 @@ Current state: the game boots straight to the title screen and runs in a Vulkan 
 What works today:
 - **Graphics:** Cemu's renderer on Vulkan, internal resolution up to 4K, fast pipeline compiling, colour adjustments, optional FPS/draw-call overlay.
 - **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
-- **Input:** controllers (by button label), keyboard, and mouse look (left/right is exact 1:1; up/down steers the game's camera and lags slightly).
+- **Input:** controllers (by button label), keyboard, and shooter-style mouse look (exact 1:1 in both directions).
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
 - **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
@@ -94,7 +94,8 @@ What works today:
 - [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
 - [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
-- [ ] Instant 1:1 up/down (skip the game's camera easing) and checks in special camera modes (aiming, gliding, horse)
+- [x] Instant 1:1 up/down: the mouse sets the camera's own pitch angle directly
+- [ ] Mouse look checked in special camera modes (aiming, gliding, horse)
 - [x] Higher frame rates via the included FPS++ pack (above 60 fps at normal speed; busy areas ~70-115 fps for now)
 - [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
 - [x] First image on screen
