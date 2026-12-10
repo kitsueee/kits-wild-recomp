@@ -20,7 +20,7 @@ What works today:
 - **Input:** controllers (by button label), keyboard, and mouse look (left/right is exact 1:1; up/down steers the game's camera and lags slightly).
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
-- **High frame rates:** your own FPS++ graphic pack can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
+- **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
 
 ### Project setup
 - [x] Project skeleton and CMake build (Windows and Linux)
@@ -95,7 +95,7 @@ What works today:
 - [x] Shooter-style mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [ ] Instant 1:1 up/down (skip the game's camera easing) and checks in special camera modes (aiming, gliding, horse)
-- [x] Higher frame rates via the user's own FPS++ pack (above 60 fps at normal speed; busy areas ~70-115 fps for now)
+- [x] Higher frame rates via the included FPS++ pack (above 60 fps at normal speed; busy areas ~70-115 fps for now)
 - [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
@@ -107,7 +107,7 @@ What works today:
 - [ ] Saving and loading a new game verified
 - [x] Correct game speed: frames capped at 30 fps like the console (`--fps`) without FPS++
 - [ ] Timing and physics fixes
-- [x] High frame rates at correct game speed with your own FPS++ pack built in at recompile time
+- [x] High frame rates at correct game speed with the included FPS++ pack built in at recompile time
 - [x] Grass and trees render correctly
 - [ ] Differential tester: recompiled code vs Cemu's PowerPC interpreter
 - [ ] Crash fixes found during play
@@ -161,12 +161,12 @@ Settings are saved to `settings.ini`, and mods go in `mods/`, both in the folder
 
 ## High frame rates (FPS++)
 
-BotW's game logic is tied to its frame rate, so without help it only runs at the right speed at 30 fps. Cemu's FPS++ graphic pack fixes that by adjusting the game's timing to the real frame rate. This project applies FPS++ (and other Cemu code patches) **when the game code is generated**:
+BotW's game logic is tied to its frame rate, so without help it only runs at the right speed at 30 fps. The FPS++ pack from the Cemu community fixes that by adjusting the game's timing to the real frame rate. A copy of it is included in `packs/FPS++` (CC0-1.0, credits in [`packs/README.md`](packs/README.md)), so you don't need Cemu or a separate download. It is applied **when the game code is generated**:
 
-- `cafe-recomp` reads the pack from **your own disk** with `--patch <pack folder>`. Nothing from the pack is copied into this repository.
+- `cafe-recomp ... --patch packs/FPS++` builds it into the game. Leave `--patch` out for the console's 30 fps.
 - Its preset choices can be set with `--preset "<pack>/<category>=<preset>"` or a single value with `--var '$name=value'`. For example, `--var '$fpsLimitNormal=360'` sets FPS++'s own limit to 360.
 - In the game, **Settings > Display > Frame rate cap** sets the cap you actually play at (no cap, or 30 to 360). VSync off is needed to go above your monitor's refresh rate.
-- `cafe-patchcheck <pack folder>` checks a pack without generating anything: it reports the patches, presets, extra code and any errors.
+- `cafe-patchcheck <pack folder>` checks a pack without generating anything: it reports the patches, presets, extra code and any errors. Other Cemu-format code patch packs can be applied the same way.
 
 ## Building (Windows)
 
@@ -186,9 +186,8 @@ $env:Path = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Ll
 cmake -S . -B build-game -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DPPC_DIR=D:/ppc
 cmake --build build-game --target botw
 
-# optional: high frame rates with YOUR FPS++ graphic pack (read from your disk, never copied into the repo)
-$fps = "C:\path\to\cemu\graphicPacks\downloadedGraphicPacks\BreathOfTheWild\Mods\FPS++"
-.\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc hooks.txt --patch $fps --var '$fpsLimitNormal=360'
+# optional: high frame rates with the included FPS++ pack (packs/FPS++)
+.\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc hooks.txt --patch packs\FPS++ --var '$fpsLimitNormal=360'
 # then rebuild (step 3). Settings (F1) > Display > Frame rate cap picks the actual cap.
 
 # 4. run. The first time, pass your base, update and DLC folders (or start without them and pick them in the
@@ -214,7 +213,7 @@ cmake --build build --target cafe-recomp cafe-patchcheck
 # 2. generate the game code from YOUR executable (keep the output private)
 t=~/path/to/your/dump   # wherever your own dumped title folders are
 ./build/cafe-recomp "$t/0005000e/101c9400/code/U-King.rpx" ~/ppc hooks.txt
-#    optional FPS++ (from your own disk): add --patch /path/to/FPS++ --var '$fpsLimitNormal=360'
+#    optional high frame rates: add --patch packs/FPS++ --var '$fpsLimitNormal=360'
 
 # 3. build the game
 cmake -S . -B build-game -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
@@ -248,4 +247,4 @@ Building and running the game itself on a Mac comes with the port.
 
 ## Licensing
 
-Original code in this repository: MIT. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).
+Original code in this repository: MIT. `packs/FPS++` is from the Cemu community graphic packs (CC0-1.0); its authors are credited in `packs/README.md`. Files in `third_party/cemu/`, and runtime files marked as derived from Cemu, are under the Mozilla Public License 2.0 (see `third_party/cemu/LICENSE.txt`). The recompiler's design follows [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (MIT).

@@ -5,6 +5,8 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Added
+- **FPS++ included** in `packs/FPS++`, copied unchanged from the Cemu community graphic packs (CC0-1.0) with credit to its authors (Xalphenos, rajkosto, epigramx, Crementif, leoetlino, Pig and Exzap) in `packs/README.md`. No Cemu install or download is needed: `cafe-recomp ... --patch packs/FPS++`.
+- **Game folders without an emulator:** the dump can be anywhere; folders are saved in `settings.ini` `[game]`, and on Windows a folder picker asks for them the first time.
 - **Cemu code patches at recompile time** (`cafe-recomp ... --patch <pack folder>`): graphic pack patches such as FPS++ are read from your own disk, assembled with Cemu's PowerPC assembler and built into the game.
   - Patched instructions replace the game's code before translation.
   - The pack's extra code ("code cave" at `01800000`) is translated like game code.
