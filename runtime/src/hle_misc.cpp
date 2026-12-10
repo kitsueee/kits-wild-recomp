@@ -8,6 +8,7 @@
 #include <chrono>
 #include <atomic>
 #include "runtime.h"
+#include "settings.h"
 #include <zlib.h>
 #include <cstring>
 #include <mutex>
@@ -417,11 +418,36 @@ HLE_FUNC(vpad, VPADRead) {
     static const bool s_kickOnly = s_probe && std::string(getenv("CAFE_STICK_PROBE")) == "camkick";
     if (s_probe && g_pitchProbe) { p.rx = 0.0f; p.ry = g_probeRy.load(); }
     else if (s_probe && (!s_kickOnly || g_kickCalibrating)) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
-    // mouse look: the camera's up/down follows the mouse by steering the right stick (unless the real stick is used)
+    // mouse look: the right stick hands up/down back to the game; while ZL/ZR are held (bow aiming, lock-on) the
+    // aiming camera is a different one, so the mouse moves the right stick there (speed-based, not 1:1)
     {
-        float ry = 0.0f;
         if (std::fabs(p.ry) > 0.2f) cafe::mouseLookPitchResync();
-        else if (cafe::mouseLookPitchStick(ry)) p.ry = ry;
+        static const uint32_t kZL = 0x0080, kZR = 0x0040;
+        const cafe::MouseSettings ms = cafe::settingsGet().mouse;
+        const bool stickMode = ms.enabled && cafe::mouseLookCaptured() && (p.buttons & (kZL | kZR));
+        cafe::mouseLookSetStickMode(stickMode);
+        if (stickMode && std::fabs(p.rx) < 0.2f && std::fabs(p.ry) < 0.2f) {
+            static auto s_last = std::chrono::steady_clock::now();
+            auto now = std::chrono::steady_clock::now();
+            float dt = std::chrono::duration<float>(now - s_last).count();
+            s_last = now;
+            dt = std::fmin(std::fmax(dt, 1.0f / 500.0f), 0.1f);
+            float dx = 0, dy = 0;
+            cafe::mouseLookTake(dx, dy);
+            float degX = dx * cafe::mouseDegreesPerCount(ms), degY = dy * cafe::mouseDegreesPerCount(ms);
+            if (ms.invertX) degX = -degX;
+            if (ms.invertY) degY = -degY;
+            // full stick turns the aiming camera at roughly this many degrees per second
+            const float kFullStickDegPerSec = 150.0f;
+            auto toStick = [&](float deg) {
+                float v = deg / (kFullStickDegPerSec * dt);
+                if (v == 0.0f) return 0.0f;
+                float a = std::fmin(0.2f + std::fabs(v) * 0.8f, 1.0f);   // past the game's dead zone
+                return v < 0 ? -a : a;
+            };
+            p.rx = toStick(degX);
+            p.ry = toStick(-degY);   // mouse up (negative dy) = stick up
+        }
     }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full

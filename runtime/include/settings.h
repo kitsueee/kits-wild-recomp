@@ -136,5 +136,8 @@ MouseState windowPeekMouse();   // same, without consuming the wheel
 // Mouse look (window.cpp): raw mouse movement in counts since the last call, while the mouse is captured.
 void mouseLookTake(float& dx, float& dy);
 bool mouseLookCaptured();
+// bow aiming / lock-on (ZL or ZR held): mouse look drives the right stick instead of the orbit camera
+bool mouseLookStickMode();
+void mouseLookSetStickMode(bool on);
 
 } // namespace cafe

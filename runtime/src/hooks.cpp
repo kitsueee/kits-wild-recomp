@@ -310,6 +310,9 @@ bool mouseLookPitchStick(float& ry) {
     return true;
 }
 void mouseLookPitchResync() { g_pitchValid = false; }
+std::atomic<bool> g_mouseStickMode{false};
+bool mouseLookStickMode() { return g_mouseStickMode.load(std::memory_order_relaxed); }
+void mouseLookSetStickMode(bool on) { g_mouseStickMode.store(on, std::memory_order_relaxed); }
 void cameraKickRequest() { if (g_kickReady) g_kickPending = 1; }
 void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
     g_kickFields = offsets;
@@ -335,7 +338,10 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
         static thread_local uint64_t s_tick = 0;
         static thread_local cafe::MouseSettings s_mouse;
         if ((s_tick++ % 30) == 0) s_mouse = cafe::settingsGet().mouse;   // re-read settings about once a second
-        if (s_mouse.enabled) {
+        // while ZL/ZR are held (bow aiming, lock-on) another camera is in charge: VPADRead turns the mouse into
+        // right-stick input instead (see mouseLookStickMode), so leave the mouse movement for it
+        if (s_mouse.enabled && cafe::mouseLookStickMode()) g_pitchValid = false;
+        else if (s_mouse.enabled) {
             float dx = 0, dy = 0;
             cafe::mouseLookTake(dx, dy);
             if (dx != 0.0f) {
