@@ -228,6 +228,12 @@ void cameraKickCalibrate() {
     log(Log::Info, "camera kick: calibrated on controller %08X, %zu values turn with the camera", ctl, offs.size());
     g_kickCalibrating = false;
     g_kickCalibrated = true;
+    // then three 30-degree turns, 2 seconds apart (F7 adds more)
+    for (int k = 0; k < 3; k++) {
+        std::this_thread::sleep_for(2000ms);
+        log(Log::Info, "camera kick: turn %d of 3", k + 1);
+        cafe::cameraKickRequest();
+    }
 }
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
