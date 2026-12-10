@@ -15,11 +15,27 @@ One entry per work session: what changed, what works now, and what's next. Techn
 - `cafe-patchcheck` also lists the cave functions and every jump out of the cave.
 - **FPS++ support in the runtime:** with FPS++ built in, the game sets its own swap interval (no 30 fps floor), flips happen right away with vsync off instead of waiting for a 60 Hz tick, and a new **Frame rate cap** setting (Settings > Display: no cap, 30-360) limits the frame rate. FPS++ scales game speed to the real frame rate.
 
+- **Experimental direct memory access** (Settings > Graphics > Experimental, restart to apply): the graphics card reads vertex and constant data straight from game memory instead of the CPU copying it for every draw. This turns on a path Cemu wrote but left disabled, with two fixes:
+  - fast repeat draws now always re-send each object's constant-data address (before, objects reused the previous object's data: invisible doors and chests, floating grass);
+  - "GPU finished" signals reach the game only once the graphics card has really finished, so the game can't overwrite data still in use (textures glitching). `CAFE_DM_DEFER=0` turns this off for testing.
+- **Diagnostics in `run.log`** (every 5 seconds): what the frame thread waits on, where the GPU thread's frame time goes (idle, fence waits, readbacks, present), and the cost of each step of a draw.
+
 ### Changed
 - `cafe-recomp` removes old `ppc_recomp.N.cpp` files before writing, so a smaller output never leaves stale files in the build.
 
+### Fixed
+- **FPS++ stuck at 60 fps:**
+  - FPS++ skips the game's vsync wait by changing the address its patch code returns to; the recompiler now follows that.
+  - The game makes the GPU wait for one vsync after each flip, and vsync events ticked at the console's 60 Hz. With vsync off in the game they now tick at the frame rate cap (or 1000 Hz with no cap).
+- The frame rate cap setting was ignored when changed in the menu.
+- The patch recompiler build on Windows (missing Boost.Nowide, glm, Boost.StaticString).
+
+### Works now
+- FPS++ above 60 fps at normal game speed. In busy open-world areas the frame rate is limited by the GPU command translation thread (Cemu's GPU emulation): about 70-115 fps on an i5-12600K.
+
 ### Next
-- Test run with FPS++ at 60, 144 and 360 fps: check game speed, cutscenes and physics.
+- Make the GPU command translation lighter: cache texture and index setup between draws, fewer render pass restarts, shorter waits for the GPU in direct memory mode.
+- Long term: answer GX2 graphics calls with Vulkan directly instead of emulating the Wii U GPU (native graphics).
 
 ## 2026-12-09
 

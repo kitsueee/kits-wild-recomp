@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 60 of 85 checklist items done (71%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 3 of 5 checklist items done (60%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -20,7 +20,7 @@ What works today:
 - **Input:** controllers (by button label), keyboard, and mouse look (left/right is exact 1:1; up/down steers the game's camera and lags slightly).
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
-- **High frame rates (being tested):** your own FPS++ graphic pack can be built into the game at recompile time (see below). The game currently still stays at 60 fps while this is being worked on.
+- **High frame rates:** your own FPS++ graphic pack can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
 
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
