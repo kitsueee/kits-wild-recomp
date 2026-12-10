@@ -131,14 +131,21 @@ void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
     }
 }
 
-// Tilt (pitch): move every eye copy up or down around the target, keeping its horizontal direction and its
-// distance. Elevation is the angle of (eye - target) above the horizontal; looking down = eye higher.
-void cameraTilt(uint8_t* base, uint32_t ctl, float degrees) {
-    if (!looksLikeOrbitController(base, ctl)) return;
+// Tilt (pitch). The game eases the camera back to its default height whenever the stick isn't held up or down,
+// so mouse look keeps its own elevation angle (changed only by the mouse) and puts every eye copy at that angle
+// each frame. Elevation = angle of (eye - target) above the horizontal; looking down = eye higher.
+constexpr float kPi = 3.14159265f;
+constexpr float kMinElev = -70.0f * kPi / 180.0f, kMaxElev = 80.0f * kPi / 180.0f;
+
+float currentElevation(uint8_t* base, uint32_t ctl) {
     const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
-    constexpr float kMinElev = -70.0f * 3.14159265f / 180.0f, kMaxElev = 80.0f * 3.14159265f / 180.0f;
-    const float delta = degrees * 3.14159265f / 180.0f;
-    auto tiltPoint = [&](uint32_t px, uint32_t py, uint32_t pz) {
+    const float dx = rdf(base, ctl + 652) - tx, dy = rdf(base, ctl + 656) - ty, dz = rdf(base, ctl + 660) - tz;
+    return std::atan2(dy, std::sqrt(dx * dx + dz * dz));
+}
+
+void cameraSetElevation(uint8_t* base, uint32_t ctl, float elev) {
+    const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
+    auto place = [&](uint32_t px, uint32_t py, uint32_t pz) {
         float x = rdf(base, px), y = rdf(base, py), z = rdf(base, pz);
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return;
         float dx = x - tx, dy = y - ty, dz = z - tz;
@@ -146,15 +153,31 @@ void cameraTilt(uint8_t* base, uint32_t ctl, float degrees) {
         float h = std::sqrt(dx * dx + dz * dz);
         float r = std::sqrt(h * h + dy * dy);
         if (h < 1e-3f || r < 1e-3f) return;
-        float e = std::atan2(dy, h);
-        float e2 = std::fmin(std::fmax(e + delta, kMinElev), kMaxElev);
-        float nh = r * std::cos(e2), ny = r * std::sin(e2);
+        float nh = r * std::cos(elev), ny = r * std::sin(elev);
         wrf(base, px, tx + dx / h * nh);
         wrf(base, py, ty + ny);
         wrf(base, pz, tz + dz / h * nh);
     };
-    for (uint32_t off : kEyeOffsets) tiltPoint(ctl + off, ctl + off + 4, ctl + off + 8);
-    tiltPoint(ctl + 516, ctl + 532, ctl + 548);   // translation column of the camera matrix at +504
+    for (uint32_t off : kEyeOffsets) place(ctl + off, ctl + off + 4, ctl + off + 8);
+    place(ctl + 516, ctl + 532, ctl + 548);   // translation column of the camera matrix at +504
+}
+
+struct PitchState { uint32_t ctl = 0; float elev = 0; bool valid = false; };
+PitchState g_pitch;
+
+// called every frame while mouse look is on
+void cameraHoldPitch(uint8_t* base, uint32_t ctl, float mouseDegrees) {
+    if (!looksLikeOrbitController(base, ctl)) { g_pitch.valid = false; return; }
+    const float cur = currentElevation(base, ctl);
+    if (!std::isfinite(cur)) return;
+    // start from the game's angle; also re-sync when the game itself moved the camera a long way (cutscene, respawn)
+    if (!g_pitch.valid || g_pitch.ctl != ctl || std::fabs(cur - g_pitch.elev) > 20.0f * kPi / 180.0f) {
+        g_pitch.ctl = ctl;
+        g_pitch.elev = cur;
+        g_pitch.valid = true;
+    }
+    g_pitch.elev = std::fmin(std::fmax(g_pitch.elev + mouseDegrees * kPi / 180.0f, kMinElev), kMaxElev);
+    if (std::fabs(cur - g_pitch.elev) > 1e-5f) cameraSetElevation(base, ctl, g_pitch.elev);
 }
 
 namespace cafe {
@@ -183,10 +206,10 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                 if (s_mouse.invertX) deg = -deg;
                 cameraTurn(base, ctx.r[3], deg);
             }
-            if (dy != 0.0f) {
+            {
                 float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
                 if (s_mouse.invertY) deg = -deg;
-                cameraTilt(base, ctx.r[3], deg);
+                cameraHoldPitch(base, ctx.r[3], deg);                   // every frame, so the game can't re-center it
             }
         }
     }
