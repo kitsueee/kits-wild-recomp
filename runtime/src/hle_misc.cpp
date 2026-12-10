@@ -147,6 +147,10 @@ void cameraObjectSearch() {
     log(Log::Info, "camera object: %d hooked functions called", nc);
     struct Slot { uint32_t addr, func, reg, base; float v0, d1; };
     std::vector<Slot> slots;
+    // the camera object (r3 of 03B0E76C) was mapped in an earlier run: leave it out so only new data shows
+    uint32_t camObj = 0;
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x03B0E76C) camObj = caps[i].r[0];
+    auto inCam = [&](uint32_t a) { return camObj && a >= camObj - 0x200 && a < camObj + 0x2000; };
     for (int i = 0; i < nc; i++) {
         log(Log::Info, "camera object: %08X called with r3 %08X r4 %08X r5 %08X r6 %08X r7 %08X r8 %08X", caps[i].func,
             caps[i].r[0], caps[i].r[1], caps[i].r[2], caps[i].r[3], caps[i].r[4], caps[i].r[5]);
@@ -154,7 +158,7 @@ void cameraObjectSearch() {
             uint32_t p = caps[i].r[r];
             if (p < 0x10000000 || p >= 0x4FFF0000) continue;
             for (uint32_t a = (p & ~3u) - 0x200; a < (p & ~3u) + 0x2000; a += 4)
-                slots.push_back({a, caps[i].func, uint32_t(r + 3), p, f(a), 0});
+                if (!inCam(a)) slots.push_back({a, caps[i].func, uint32_t(r + 3), p, f(a), 0});
         }
     }
     std::this_thread::sleep_for(500ms);
@@ -178,14 +182,6 @@ void cameraObjectSearch() {
     }
     log(Log::Info, "camera object: %d values near the camera arguments reverse with the stick", shown);
     g_probeRx = kStickProbeX;
-    // Who writes the camera position and the angle-like values? (offsets from the camera object passed to 03B0E76C)
-    for (int i = 0; i < nc; i++) {
-        if (caps[i].func != 0x03B0E76C) continue;
-        const uint32_t cam = caps[i].r[0];
-        std::vector<uint32_t> w = {cam + 108, cam + 116, cam - 504, cam + 592, cam + 656, cam + 672, cam + 720, cam + 752};
-        log(Log::Info, "camera object: watching writers of the position (+108) and angle candidates (-504 +592 +656 +672 +720 +752) of %08X", cam);
-        cafe::watchStart(w, 5);
-    }
 }
 }
 namespace cafe {

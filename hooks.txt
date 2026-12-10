@@ -5,3 +5,7 @@
 03B0E264
 03B0E3A8
 03B0E76C
+# writes the camera position every frame (called from the camera update at 03B0F398)
+03B128E0
+# reads the camera position in the same update
+03B1223C
