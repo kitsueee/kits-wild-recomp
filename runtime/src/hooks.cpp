@@ -92,9 +92,25 @@ constexpr uint32_t kEyeOffsets[] = {652, 664, 676, 688, 700, 712, 724, 736, 1360
                                     3340, 3708, 3764, 3820, 3876, 5296, 5312, 5328, 5472, 5488, 6384, 6400, 6416, 6560, 6576};
 constexpr uint32_t kControllerSize = 0x2000;
 
+// Facing directions in the controller that turned with the camera in the probe runs: (x, z) pairs 8 bytes apart.
+constexpr uint32_t kDirOffsets[] = {504, 536, 3948, 3960, 3972, 5248, 5272, 5348, 5364, 6336, 6360, 6436, 6452};
+
+// Is this really the gameplay camera controller with the layout we mapped? (02C07C84 also runs for other
+// cameras, e.g. on the title screen.) Checked before every write, so nothing is touched otherwise.
+bool looksLikeOrbitController(uint8_t* base, uint32_t ctl) {
+    if (ctl < 0x10000000u || ctl > 0x50000000u - kControllerSize) return false;
+    const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
+    if (!std::isfinite(tx) || !std::isfinite(ty) || !std::isfinite(tz) || std::fabs(tx) > 1.0e5f || std::fabs(tz) > 1.0e5f) return false;
+    const float ex = rdf(base, ctl + 652), ez = rdf(base, ctl + 660);
+    if (!std::isfinite(ex) || !std::isfinite(ez) || std::fabs(ex - tx) > 60 || std::fabs(ez - tz) > 60) return false;
+    const float fx = rdf(base, ctl + 504), fz = rdf(base, ctl + 512);
+    const float fl = fx * fx + fz * fz;
+    return std::isfinite(fl) && fl > 0.04f && fl < 1.1f;
+}
+
 void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
+    if (!looksLikeOrbitController(base, ctl)) return;
     const float tx = rdf(base, ctl + 1980), tz = rdf(base, ctl + 1988);
-    if (!std::isfinite(tx) || !std::isfinite(tz)) return;
     const float a = degrees * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
     for (uint32_t off : kEyeOffsets) {
         const uint32_t p = ctl + off;
@@ -104,24 +120,14 @@ void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
         wrf(base, p, tx + dx * c + dz * s);
         wrf(base, p + 8, tz - dx * s + dz * c);
     }
-    // facing directions: (x, z) pairs whose horizontal part matches the current facing or its perpendicular (+/-)
-    float fx = rdf(base, ctl + 504), fz = rdf(base, ctl + 512);
-    float fl = std::sqrt(fx * fx + fz * fz);
-    if (!std::isfinite(fl) || fl < 0.2f) return;
-    fx /= fl; fz /= fl;
-    for (uint32_t off = 0; off + 12 <= kControllerSize; off += 4) {
+    for (uint32_t off : kDirOffsets) {
         const uint32_t p = ctl + off;
         float x = rdf(base, p), z = rdf(base, p + 8);
         if (!std::isfinite(x) || !std::isfinite(z)) continue;
-        float l = std::sqrt(x * x + z * z);
-        if (l < 0.2f || l > 1.05f) continue;
-        float nx = x / l, nz = z / l;
-        float d = nx * fx + nz * fz, q = nx * -fz + nz * fx;   // along facing / along its perpendicular
-        bool matches = (std::fabs(std::fabs(d) - 1.0f) < 0.02f) || (std::fabs(std::fabs(q) - 1.0f) < 0.02f);
-        if (!matches) continue;
+        float l = x * x + z * z;
+        if (l < 0.0025f || l > 1.1f) continue;   // only real direction components
         wrf(base, p, x * c + z * s);
         wrf(base, p + 8, -x * s + z * c);
-        off += 8;
     }
 }
 
