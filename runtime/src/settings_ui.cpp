@@ -493,7 +493,7 @@ void pageMouse(UserSettings& n) {
         ImGui::Dummy(ImVec2(0, 8 * g_scale));
     }
     rowBegin("Invert left/right", nullptr); toggle("ix", &n.mouse.invertX); rowEnd();
-    rowBegin("Invert up/down", "Up/down mouse look comes in the next update.");
+    rowBegin("Invert up/down", nullptr);
     toggle("iy", &n.mouse.invertY);
     rowEnd();
     ImGui::EndDisabled();

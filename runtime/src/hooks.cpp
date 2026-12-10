@@ -131,6 +131,32 @@ void cameraTurn(uint8_t* base, uint32_t ctl, float degrees) {
     }
 }
 
+// Tilt (pitch): move every eye copy up or down around the target, keeping its horizontal direction and its
+// distance. Elevation is the angle of (eye - target) above the horizontal; looking down = eye higher.
+void cameraTilt(uint8_t* base, uint32_t ctl, float degrees) {
+    if (!looksLikeOrbitController(base, ctl)) return;
+    const float tx = rdf(base, ctl + 1980), ty = rdf(base, ctl + 1984), tz = rdf(base, ctl + 1988);
+    constexpr float kMinElev = -70.0f * 3.14159265f / 180.0f, kMaxElev = 80.0f * 3.14159265f / 180.0f;
+    const float delta = degrees * 3.14159265f / 180.0f;
+    auto tiltPoint = [&](uint32_t px, uint32_t py, uint32_t pz) {
+        float x = rdf(base, px), y = rdf(base, py), z = rdf(base, pz);
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return;
+        float dx = x - tx, dy = y - ty, dz = z - tz;
+        if (std::fabs(dx) > 80 || std::fabs(dz) > 80 || std::fabs(dy) > 80) return;
+        float h = std::sqrt(dx * dx + dz * dz);
+        float r = std::sqrt(h * h + dy * dy);
+        if (h < 1e-3f || r < 1e-3f) return;
+        float e = std::atan2(dy, h);
+        float e2 = std::fmin(std::fmax(e + delta, kMinElev), kMaxElev);
+        float nh = r * std::cos(e2), ny = r * std::sin(e2);
+        wrf(base, px, tx + dx / h * nh);
+        wrf(base, py, ty + ny);
+        wrf(base, pz, tz + dz / h * nh);
+    };
+    for (uint32_t off : kEyeOffsets) tiltPoint(ctl + off, ctl + off + 4, ctl + off + 8);
+    tiltPoint(ctl + 516, ctl + 532, ctl + 548);   // translation column of the camera matrix at +504
+}
+
 namespace cafe {
 void cameraKickRequest() { if (g_kickReady) g_kickPending = 1; }
 void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
@@ -156,6 +182,11 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                 float deg = -dx * cafe::mouseDegreesPerCount(s_mouse);   // mouse right = turn right
                 if (s_mouse.invertX) deg = -deg;
                 cameraTurn(base, ctx.r[3], deg);
+            }
+            if (dy != 0.0f) {
+                float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
+                if (s_mouse.invertY) deg = -deg;
+                cameraTilt(base, ctx.r[3], deg);
             }
         }
     }
