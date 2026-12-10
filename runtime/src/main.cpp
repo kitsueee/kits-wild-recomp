@@ -9,6 +9,7 @@
 #include "Cafe/OS/libs/TCL/TCL.h"
 #include "config/CemuConfig.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
+#include "Cafe/HW/Latte/Core/LatteDrawProfile.h"
 #include <atomic>
 extern std::atomic<uint64> g_lastPresentUs;   // LatteRenderTarget.cpp
 #include <chrono>
@@ -173,6 +174,21 @@ int main(int argc, char** argv) {
                 log(Log::Info, "gpu: %u frames, %u draws in the last second; shaders compiled VS %u PS %u GS %u",
                     pm.cycle[prevCycle].frameCounter, pm.cycle[prevCycle].drawCallCounter, pm.numCompiledVS, pm.numCompiledPS, pm.numCompiledGS);
                 auto ms = [](LattePerfStatTimer& t) { return PPCTimer_tscToMicroseconds(t.getPreviousFrameValue()) / 1000.0; };
+                {
+                    // where the GPU thread's time goes per second (draw path stages; stages overlap "draw total")
+                    uint64 t[drawprof::kStageCount];
+                    for (int k = 0; k < drawprof::kStageCount; k++) t[k] = drawprof::g_ticks[k].exchange(0);
+                    uint64 draws = drawprof::g_draws.exchange(0), seqs = drawprof::g_sequences.exchange(0);
+                    std::string line;
+                    char b[96];
+                    for (int k = 0; k < drawprof::kStageCount; k++) {
+                        snprintf(b, sizeof b, "%s%s %.0f", k ? ", " : "", drawprof::kStageNames[k], PPCTimer_tscToMicroseconds(t[k]) / 5000.0);
+                        line += b;
+                    }
+                    double perDraw = draws ? PPCTimer_tscToMicroseconds(t[drawprof::kDrawTotal]) / double(draws) : 0;
+                    log(Log::Info, "draw path, ms per second: %s; %.0f draws/s, %.0f draw groups/s, %.1f us per draw",
+                        line.c_str(), draws / 5.0, seqs / 5.0, perDraw);
+                }
                 log(Log::Info, "gpu thread, last frame: total %.2f ms, idle (waiting for CPU) %.2f ms, fence wait %.2f ms, waiting for async/readback %.2f ms, present %.2f ms",
                     ms(pm.gpuTime_frameTime), ms(pm.gpuTime_idleTime), ms(pm.gpuTime_fenceTime), ms(pm.gpuTime_waitForAsync),
                     g_lastPresentUs.load() / 1000.0);

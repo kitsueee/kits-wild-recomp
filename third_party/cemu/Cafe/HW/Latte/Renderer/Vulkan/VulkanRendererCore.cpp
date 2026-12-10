@@ -1,3 +1,4 @@
+#include "Cafe/HW/Latte/Core/LatteDrawProfile.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/CafeSystem.h"
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanAPI.h"
@@ -26,6 +27,7 @@ extern bool hasValidFramebufferAttached;
 // includes only states that may change during minimal drawcalls
 uint64 VulkanRenderer::draw_calculateMinimalGraphicsPipelineHash(const LatteFetchShader* fetchShader, const LatteContextRegister& lcr)
 {
+	DRAWPROF(kPipeline);
 	uint64 stateHash = 0;
 
 	// fetch shader
@@ -294,6 +296,7 @@ PipelineInfo* VulkanRenderer::draw_createGraphicsPipeline(uint32 indexCount)
 
 PipelineInfo* VulkanRenderer::draw_getOrCreateGraphicsPipeline(uint32 indexCount)
 {
+	DRAWPROF(kPipeline);
 	auto cache_object = draw_getCachedPipeline();
 	if (cache_object != nullptr)
 	{
@@ -399,6 +402,7 @@ uint32 VulkanRenderer::uniformData_uploadUniformDataBufferGetOffset(std::span<ui
 
 void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, LatteDecompilerShader* shader, float* __restrict uniformBuf)
 {
+	DRAWPROF(kUniforms);
 	auto GET_UNIFORM_DATA_PTR = [&uniformBuf](size_t index) { return uniformBuf + (index / 4); };
 	if (shader->resourceMapping.uniformVarsBufferBindingPoint < 0)
 		return;
@@ -476,6 +480,7 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 
 void VulkanRenderer::uniformData_updateUniformVarsIncremental(uint32 shaderStageIndex, LatteDecompilerShader* shader, uint8& stageUniformModifiedMask, float* __restrict uniformBuf, bool aluConstDirty, uint32 uniformBufferDirtyMask)
 {
+	DRAWPROF(kUniforms);
 	// similar to uniformData_updateUniformVars, but checks only the fields that can change during a fast draw sequence
 	auto GET_UNIFORM_DATA_PTR = [&uniformBuf](size_t index) { return uniformBuf + (index / 4); };
 	if (shader->resourceMapping.uniformVarsBufferBindingPoint < 0)
@@ -1171,6 +1176,7 @@ void VulkanRenderer::sync_RenderPassStoreTextures(CachedFBOVk* fboVk)
 
 void VulkanRenderer::draw_prepareDescriptorSets(PipelineInfo* pipeline_info, VkDescriptorSetInfo*& vertexDS, VkDescriptorSetInfo*& pixelDS, VkDescriptorSetInfo*& geometryDS)
 {
+	DRAWPROF(kDescriptors);
 	const auto vertexShader = LatteSHRC_GetActiveVertexShader();
 	const auto geometryShader = LatteSHRC_GetActiveGeometryShader();
 	const auto pixelShader = LatteSHRC_GetActivePixelShader();
@@ -1223,6 +1229,7 @@ bool s_syncOnNextDraw = false;
 
 void VulkanRenderer::draw_setRenderPass()
 {
+	DRAWPROF(kRenderPass);
 	CachedFBOVk* fboVk = m_state.activeFBO;
 	// note - vertex/geometry self dependency needs renderpass split
 
@@ -1439,13 +1446,15 @@ bool VulkanRenderer::draw_handleRECTFallback(uint32& count, MPTR& indexDataMPTR,
 
 void VulkanRenderer::draw_beginSequence()
 {
+	DRAWPROF(kDrawTotal);
+	drawprof::g_sequences.fetch_add(1, std::memory_order_relaxed);
 	m_state.drawSequenceSkip = false;
 
 	bool streamoutEnable = LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0;
 
 	// update shader state
 	g_drawSkipStats[4]++;
-	LatteSHRC_UpdateActiveShaders();
+	{ DRAWPROF(kShaders); LatteSHRC_UpdateActiveShaders(); }
 
 	if (LatteGPUState.activeShaderHasError)
 	{
@@ -1460,7 +1469,9 @@ void VulkanRenderer::draw_beginSequence()
 	while (true)
 	{
 		LatteGPUState.repeatTextureInitialization = false;
-		if (!LatteMRT::UpdateCurrentFBO())
+		bool fboOk;
+		{ DRAWPROF(kRenderTargets); fboOk = LatteMRT::UpdateCurrentFBO(); }
+		if (!fboOk)
 		{
 			g_drawSkipStats[1]++;
 			debug_printf("Rendertarget invalid\n");
@@ -1475,15 +1486,16 @@ void VulkanRenderer::draw_beginSequence()
 			m_state.drawSequenceSkip = true;
 			return; // no render target
 		}
-		LatteTexture_updateTextures();
+		{ DRAWPROF(kTextures); LatteTexture_updateTextures(); }
 		if (!LatteGPUState.repeatTextureInitialization)
 			break;
 	}
 
 	// apply render target
-	LatteMRT::ApplyCurrentState();
+	{ DRAWPROF(kRenderTargets); LatteMRT::ApplyCurrentState(); }
 
-	if (getenv("CAFE_SHADER_DEBUG"))
+	static const bool s_shaderDebug = getenv("CAFE_SHADER_DEBUG") != nullptr; // recomp: getenv once, not per draw
+	if (s_shaderDebug)
 	{
 		static std::set<uint64> s_seen;
 		const uint32* r = LatteGPUState.contextRegister;
@@ -1584,7 +1596,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 	uint32 hostIndexCount;
 	uint32 indexMax = 0;
 	Renderer::IndexAllocation indexAllocation;
-	LatteIndices_decode(memory_getPointerFromVirtualOffset(indexDataMPTR), indexType, count, primitiveMode, indexMax, hostIndexType, hostIndexCount, indexAllocation);
+	{ DRAWPROF(kIndices); LatteIndices_decode(memory_getPointerFromVirtualOffset(indexDataMPTR), indexType, count, primitiveMode, indexMax, hostIndexType, hostIndexCount, indexAllocation); }
 	VKRSynchronizedHeapAllocator::AllocatorReservation* indexReservation = (VKRSynchronizedHeapAllocator::AllocatorReservation*)indexAllocation.rendererInternal;
 	// update index binding
 	if (hostIndexType != INDEX_TYPE::NONE)
@@ -1607,6 +1619,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		}
 	}
 
+	{ DRAWPROF(kBuffers);
 	if (m_useHostMemoryForCache)
 	{
 		// direct memory access (Wii U memory space imported as a Vulkan buffer), update buffer bindings
@@ -1626,6 +1639,7 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 		// synchronize vertex and uniform cache and update buffer bindings
 		uint8 stageUniformModifiedMask = 0;
 		LatteBufferCache_Sync(indexMax + baseVertex, baseInstance, instanceCount, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, stageUniformModifiedMask);
+	}
 	}
 
 	PipelineInfo* pipeline_info = draw_getOrCreateGraphicsPipeline(count);
@@ -1736,7 +1750,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	uint32 hostIndexCount;
 	uint32 indexMax = 0;
 	Renderer::IndexAllocation indexAllocation;
-	LatteIndices_decode(memory_getPointerFromVirtualOffset(indexDataMPTR), indexType, count, primitiveMode, indexMax, hostIndexType, hostIndexCount, indexAllocation);
+	{ DRAWPROF(kIndices); LatteIndices_decode(memory_getPointerFromVirtualOffset(indexDataMPTR), indexType, count, primitiveMode, indexMax, hostIndexType, hostIndexCount, indexAllocation); }
 	VKRSynchronizedHeapAllocator::AllocatorReservation* indexReservation = (VKRSynchronizedHeapAllocator::AllocatorReservation*)indexAllocation.rendererInternal;
 	// update index binding
 	if (hostIndexType != INDEX_TYPE::NONE)
@@ -1759,6 +1773,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 		}
 	}
 
+	{ DRAWPROF(kBuffers);
 	if (m_useHostMemoryForCache)
 	{
 		// direct memory access (Wii U memory space imported as a Vulkan buffer), update buffer bindings
@@ -1777,6 +1792,7 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 	{
 		// synchronize vertex and uniform cache and update buffer bindings
 		LatteBufferCache_Sync(indexMax + baseVertex, baseInstance, instanceCount, drawcallContext.vertexBufferDirtyMask, drawcallContext.vsUniformBufferDirtyMask, drawcallContext.psUniformBufferDirtyMask, drawcallContext.gsUniformBufferDirtyMask, stageUniformModifiedMask, true);
+	}
 	}
 
 	m_state.descriptorSetsChanged = false;
@@ -1918,6 +1934,8 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 
 void VulkanRenderer::draw_execute(uint32 baseVertex, uint32 baseInstance, uint32 instanceCount, uint32 count, MPTR indexDataMPTR, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType, const LatteDrawcallContext& drawcallContext)
 {
+	DRAWPROF(kDrawTotal);
+	drawprof::g_draws.fetch_add(1, std::memory_order_relaxed);
 	if (drawcallContext.isFirst)
 		draw_execute_first(baseVertex, baseInstance, instanceCount, count, indexDataMPTR, indexType, drawcallContext);
 	else
@@ -1995,6 +2013,7 @@ void VulkanRenderer::draw_updateUniformBuffersDirectAccess(LatteDecompilerShader
 
 void VulkanRenderer::draw_endSequence()
 {
+	DRAWPROF(kDrawTotal);
 	LatteDecompilerShader* pixelShader = LatteSHRC_GetActivePixelShader();
 	// post-drawcall logic
 	if (pixelShader)
