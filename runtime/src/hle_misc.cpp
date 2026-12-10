@@ -40,6 +40,8 @@ namespace {
 constexpr float kStickProbeX = 0.6171875f;   // exact in binary floating point and unlikely to occur by chance
 constexpr float kStickProbeY = -0.3046875f;
 std::atomic<float> g_probeRx{kStickProbeX};
+std::atomic<float> g_probeRy{kStickProbeY};
+std::atomic<bool> g_pitchProbe{false};
 void stickProbeScan() {
     auto scanFor = [](float v, const char* what) {
         uint32_t bits; memcpy(&bits, &v, 4);
@@ -235,12 +237,47 @@ void cameraKickCalibrate() {
         cafe::cameraKickRequest();
     }
 }
+// Pitch probe (CAFE_STICK_PROBE=campitch, F7): tilt the camera up, then down, and list the controller values that follow.
+void cameraPitchProbe() {
+    using namespace std::chrono_literals;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    cafe::hookCaptureStart();
+    std::this_thread::sleep_for(200ms);
+    const cafe::HookCapture* caps = nullptr;
+    int nc = cafe::hookCaptureStop(&caps);
+    uint32_t ctl = 0;
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x02C07C84) ctl = caps[i].r[0];
+    if (!ctl) { log(Log::Info, "camera pitch: controller update not seen"); return; }
+    const uint32_t n = 0x2000 / 4;
+    std::vector<float> v0(n), d1(n);
+    g_probeRy = 0.6f; g_pitchProbe = true;
+    std::this_thread::sleep_for(300ms);
+    for (uint32_t i = 0; i < n; i++) v0[i] = f(ctl + i * 4);
+    std::this_thread::sleep_for(400ms);
+    for (uint32_t i = 0; i < n; i++) d1[i] = f(ctl + i * 4) - v0[i];
+    g_probeRy = -0.6f;
+    std::this_thread::sleep_for(300ms);
+    for (uint32_t i = 0; i < n; i++) v0[i] = f(ctl + i * 4);
+    std::this_thread::sleep_for(400ms);
+    g_pitchProbe = false;
+    int shown = 0;
+    for (uint32_t i = 0; i < n && shown < 120; i++) {
+        float v = f(ctl + i * 4), d2 = v - v0[i];
+        if (!std::isfinite(v) || d1[i] == 0.0f) continue;
+        if (d1[i] * d2 < 0.0f && std::fabs(d2) > 0.3f * std::fabs(d1[i]) && std::fabs(d2) < 3.0f * std::fabs(d1[i])) {
+            log(Log::Info, "camera pitch: +%u = %g, change up %+g, down %+g", i * 4, v, d1[i], d2);
+            shown++;
+        }
+    }
+    log(Log::Info, "camera pitch: %d values follow the tilt (controller %08X, target y %g)", shown, ctl, f(ctl + 1984));
+}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
     if (!getenv("CAFE_STICK_PROBE")) return;
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch") { std::thread([] { cameraPitchProbe(); }).detach(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") {
         // first F7: calibrate (the camera turns right, then left, by itself), then every F7 turns it 30 degrees
         if (!g_kickCalibrated && !g_kickCalibrating) std::thread([] { cameraKickCalibrate(); }).detach();
@@ -269,7 +306,8 @@ HLE_FUNC(vpad, VPADRead) {
     static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;
     // (camkick leaves the stick alone so the turn test is the only thing moving the camera)
     static const bool s_kickOnly = s_probe && std::string(getenv("CAFE_STICK_PROBE")) == "camkick";
-    if (s_probe && (!s_kickOnly || g_kickCalibrating)) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
+    if (s_probe && g_pitchProbe) { p.rx = 0.0f; p.ry = g_probeRy.load(); }
+    else if (s_probe && (!s_kickOnly || g_kickCalibrating)) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
