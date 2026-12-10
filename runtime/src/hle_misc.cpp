@@ -92,10 +92,12 @@ void cameraAngleSearch() {
     for (size_t i = 0; i < cands.size(); i++) s2[i] = f(cands[i].addr);
     std::this_thread::sleep_for(500ms);
     std::vector<uint32_t> hits;
+    std::unordered_map<uint32_t, float> turnOf;   // address -> how much it changed while turning right
     for (size_t i = 0; i < cands.size(); i++) {
         float d2 = f(cands[i].addr) - s2[i], d1 = cands[i].d1;
         if (d1 * d2 < 0.0f && std::fabs(d2) > 0.6f * std::fabs(d1) && std::fabs(d2) < 1.6f * std::fabs(d1)) {
             hits.push_back(cands[i].addr);
+            turnOf[cands[i].addr] = std::fabs(d1);
         }
     }
     log(Log::Info, "camera search: %zu values reversed with the stick", hits.size());
@@ -103,19 +105,31 @@ void cameraAngleSearch() {
     // Keep only such triples, outside the game's static data (audio parameters reverse too, from 3D panning).
     std::sort(hits.begin(), hits.end());
     auto isHit = [&](uint32_t a) { return std::binary_search(hits.begin(), hits.end(), a); };
-    std::vector<uint32_t> vecs;
+    struct Vec { uint32_t a; float turn; float x, y, z; };
+    std::vector<Vec> found;
     for (uint32_t a : hits) {
         if (a < 0x10600000) continue;   // static data (audio voice parameters live here)
         float x = f(a), y = f(a + 4), z = f(a + 8);
         float len2 = x * x + y * y + z * z;
-        if (len2 > 0.96f && len2 < 1.04f && isHit(a + 8) && (vecs.empty() || vecs.back() != a - 8)) {
-            log(Log::Info, "camera search: unit vector at %08X = (%.4f, %.4f, %.4f)", a, x, y, z);
-            vecs.push_back(a);
-        }
+        if (len2 > 0.96f && len2 < 1.04f && isHit(a + 8) && (found.empty() || found.back().a != a - 8))
+            found.push_back({a, turnOf[a] + turnOf[a + 8], x, y, z});
     }
-    log(Log::Info, "camera search: %zu unit vectors turn with the stick", vecs.size());
+    // biggest turners first; identical vectors (copies of one object's state) only once
+    std::sort(found.begin(), found.end(), [](const Vec& l, const Vec& r) { return l.turn > r.turn; });
+    std::vector<uint32_t> vecs;
+    std::vector<Vec> shown;
+    for (auto& v : found) {
+        bool dup = false;
+        for (auto& o : shown)
+            if (std::fabs(o.x - v.x) < 1e-3f && std::fabs(o.y - v.y) < 1e-3f && std::fabs(o.z - v.z) < 1e-3f) { dup = true; break; }
+        if (dup) continue;
+        shown.push_back(v);
+        vecs.push_back(v.a);
+        log(Log::Info, "camera search: unit vector at %08X = (%.4f, %.4f, %.4f), turned %.3f", v.a, v.x, v.y, v.z, v.turn);
+        if (vecs.size() >= 16) break;
+    }
+    log(Log::Info, "camera search: %zu unit vectors turn with the stick, watching the %zu that turned most", found.size(), vecs.size());
     g_probeRx = kStickProbeX;
-    if (vecs.size() > 16) vecs.resize(16);
     cafe::watchStart(vecs, 5);   // who writes them: the camera update
 }
 }
