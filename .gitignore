@@ -21,6 +21,9 @@ __pycache__/
 *.sbyml
 *.sstera
 mlc01/
+# the project's game folder holds the user's own dump (only its README is tracked)
+game/*
+!game/README.md
 title/
 content/
 code/

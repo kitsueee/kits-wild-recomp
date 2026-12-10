@@ -60,18 +60,51 @@ std::string askFor(const wchar_t* title, bool (*valid)(const std::string&), cons
 }
 #endif
 
+// The project's own game/ folder (game/base, game/update, game/dlc), found next to the working directory or above
+// the executable (build-game/botw.exe -> <project>/game). Ignored by git: the user's dump never leaves their PC.
+std::string findProjectGameFolder() {
+    std::vector<fs::path> starts{fs::current_path()};
+#if defined(_WIN32)
+    char exe[MAX_PATH] = {};
+    if (GetModuleFileNameA(nullptr, exe, MAX_PATH)) starts.push_back(fs::path(exe).parent_path());
+#else
+    std::error_code ec;
+    fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec) starts.push_back(exe.parent_path());
+#endif
+    for (fs::path p : starts) {
+        for (int up = 0; up < 4 && !p.empty(); up++, p = p.parent_path()) {
+            if (isUpdate((p / "game" / "update").string())) return (p / "game").string();
+            if (p == p.parent_path()) break;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 bool resolveGameFolders(std::vector<std::string>& dirs) {
     UserSettings s = settingsGet();
     bool changed = false;
     if (dirs.size() < 2) {
+        // 1. the project's game/ folder, 2. folders saved in settings.ini [game]
+        std::string g = findProjectGameFolder();
+        if (!g.empty()) {
+            dirs = {(fs::path(g) / "base").string(), (fs::path(g) / "update").string()};
+            if (isDlc((fs::path(g) / "dlc").string())) dirs.push_back((fs::path(g) / "dlc").string());
+            log(Log::Info, "game files: %s", g.c_str());
+            return isBase(dirs[0]) || (log(Log::Error, "game/base has no code and content folders"), false);
+        }
         dirs = {s.game.base, s.game.update};
         if (!s.game.dlc.empty()) dirs.push_back(s.game.dlc);
     }
 #if defined(_WIN32)
     if (!isBase(dirs[0]) || !isUpdate(dirs[1])) {
-        message("Choose the folders of your own dump of the game.\n\n"
+        message("Game files not found. The easiest way: copy your own dump into the project's game folder:\n"
+                "  game\\base    (base game: code, content, meta)\n"
+                "  game\\update  (update v208: code\\U-King.rpx ...)\n"
+                "  game\\dlc     (optional: content)\n\n"
+                "Or choose the folders now; they are remembered in settings.ini.\n\n"
                 "1. Base game: the folder that contains code, content and meta.\n"
                 "2. Update (v1.5.0 / v208): the folder whose code folder contains U-King.rpx.\n"
                 "3. DLC (optional): the folder that contains content. Cancel to skip.");
