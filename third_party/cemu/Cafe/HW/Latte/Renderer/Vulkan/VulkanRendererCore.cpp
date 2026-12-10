@@ -1787,6 +1787,10 @@ void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstan
 		LatteDecompilerShader* pixelShader = LatteSHRC_GetActivePixelShader();
 		if (pixelShader)
 			draw_updateUniformBuffersDirectAccess(pixelShader, mmSQ_PS_UNIFORM_BLOCK_START, LatteConst::ShaderType::Pixel);
+		// recomp: uniform blocks are bound by address in this mode, so a block that moved needs its descriptor
+		// set rebound with the new dynamic offset. Cemu only flagged stages whose register constants changed,
+		// so consecutive draws kept the previous object's transforms (invisible doors, floating grass).
+		stageUniformModifiedMask |= (1 << VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX) | (1 << VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT) | (1 << VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY);
 	}
 	else
 	{
