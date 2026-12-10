@@ -229,7 +229,6 @@ void cameraKickCalibrate() {
     g_kickCalibrating = false;
     g_kickCalibrated = true;
 }
-}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
