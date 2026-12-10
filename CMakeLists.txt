@@ -67,6 +67,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/mods.cpp
   runtime/src/audio_out.cpp
   runtime/src/audio_glue.cpp
+  runtime/src/hooks.cpp
   runtime/src/cemu_glue.cpp)
 target_include_directories(cafe_runtime PUBLIC runtime/include third_party/cemu)
 set_target_properties(cafe_runtime PROPERTIES CXX_STANDARD 20)

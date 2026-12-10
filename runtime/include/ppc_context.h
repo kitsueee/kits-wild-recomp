@@ -67,6 +67,10 @@ using PPCFunc = void(PPCContext& ctx, uint8_t* base);
 #define PPC_HOOKABLE_FUNC(x) PPC_FUNC(x)
 #endif
 
+// Entry hook for functions listed in hooks.txt at recompile time (runtime/src/hooks.cpp). Returns true to
+// skip the game's own function (the hook did its work instead).
+bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address);
+
 struct PPCImportInfo { const char* library; const char* name; uint32_t address; };
 // HLE dispatch: called by generated import entry points with the import's index
 void ppcHleCall(PPCContext& ctx, uint8_t* base, uint32_t importIndex);

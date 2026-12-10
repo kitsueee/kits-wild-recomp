@@ -1,0 +1,7 @@
+# Game functions that call the runtime when they start (runtime/src/hooks.cpp).
+# Passed to the recompiler as its third argument; after changing this file, run the recompiler again.
+#
+# Mouse look investigation: functions that write the camera's look direction each frame
+03B0E264
+03B0E3A8
+03B0E76C

@@ -132,6 +132,53 @@ void cameraAngleSearch() {
     g_probeRx = kStickProbeX;
     cafe::watchStart(vecs, 5);   // who writes them: the camera update
 }
+
+// Camera object search: capture the arguments of the hooked camera functions (hooks.txt), then look around
+// each pointer argument for floats that reverse with the stick: the camera's own yaw/pitch state.
+void cameraObjectSearch() {
+    using namespace std::chrono_literals;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    g_probeRx = kStickProbeX;
+    std::this_thread::sleep_for(300ms);
+    cafe::hookCaptureStart();
+    std::this_thread::sleep_for(300ms);
+    const cafe::HookCapture* caps = nullptr;
+    int nc = cafe::hookCaptureStop(&caps);
+    log(Log::Info, "camera object: %d hooked functions called", nc);
+    struct Slot { uint32_t addr, func, reg, base; float v0, d1; };
+    std::vector<Slot> slots;
+    for (int i = 0; i < nc; i++) {
+        log(Log::Info, "camera object: %08X called with r3 %08X r4 %08X r5 %08X r6 %08X r7 %08X r8 %08X", caps[i].func,
+            caps[i].r[0], caps[i].r[1], caps[i].r[2], caps[i].r[3], caps[i].r[4], caps[i].r[5]);
+        for (int r = 0; r < 8; r++) {
+            uint32_t p = caps[i].r[r];
+            if (p < 0x10000000 || p >= 0x4FFF0000) continue;
+            for (uint32_t a = (p & ~3u) - 0x200; a < (p & ~3u) + 0x2000; a += 4)
+                slots.push_back({a, caps[i].func, uint32_t(r + 3), p, f(a), 0});
+        }
+    }
+    std::this_thread::sleep_for(500ms);
+    for (auto& s : slots) s.d1 = f(s.addr) - s.v0;
+    g_probeRx = -kStickProbeX;
+    std::this_thread::sleep_for(400ms);
+    for (auto& s : slots) s.v0 = f(s.addr);
+    std::this_thread::sleep_for(500ms);
+    int shown = 0;
+    std::vector<uint32_t> done;
+    for (auto& s : slots) {
+        float d2 = f(s.addr) - s.v0, v = f(s.addr);
+        if (!std::isfinite(v) || std::fabs(v) > 1.0e5f || s.d1 == 0.0f) continue;
+        if (s.d1 * d2 < 0.0f && std::fabs(d2) > 0.5f * std::fabs(s.d1) && std::fabs(d2) < 2.0f * std::fabs(s.d1)) {
+            if (std::find(done.begin(), done.end(), s.addr) != done.end()) continue;
+            done.push_back(s.addr);
+            if (shown++ < 150)
+                log(Log::Info, "camera object: %08X (%08X r%u %+d) = %g, change right %+g, left %+g", s.addr, s.func, s.reg,
+                    int(int64_t(s.addr) - int64_t(s.base)), v, s.d1, d2);
+        }
+    }
+    log(Log::Info, "camera object: %d values near the camera arguments reverse with the stick", shown);
+    g_probeRx = kStickProbeX;
+}
 }
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
@@ -139,7 +186,9 @@ void stickProbeScanNow() {
     if (!getenv("CAFE_STICK_PROBE")) return;
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
-    if (s_camera) std::thread([] { cameraAngleSearch(); }).detach();
+    static const bool s_camobj = std::string(getenv("CAFE_STICK_PROBE")) == "camobj";
+    if (s_camobj) std::thread([] { cameraObjectSearch(); }).detach();
+    else if (s_camera) std::thread([] { cameraAngleSearch(); }).detach();
     else std::thread([] { stickProbeScan(); }).detach();
 }
 }

@@ -120,6 +120,11 @@ uint64_t axFrameCount();
 int audioVolumeNow();
 bool windowIsFocused();
 void stickProbeScanNow();
+// Entry hooks (hooks.cpp): capture the arguments (r3..r10) of hooked game functions for a short time.
+constexpr int kMaxHookCaptures = 16;
+struct HookCapture { uint32_t func; uint32_t r[8]; };
+void hookCaptureStart();
+int hookCaptureStop(const HookCapture** out);
 void watchStart(const std::vector<uint32_t>& guestAddrs, int seconds);   // debugging watchpoints (core.cpp, Windows)   // debugging: CAFE_STICK_PROBE (hle_misc.cpp)
 uint32_t currentCoreId();
 uint64_t nsToTicks(uint64_t ns);

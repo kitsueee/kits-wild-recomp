@@ -44,6 +44,7 @@ struct Program {
     std::unordered_map<uint32_t, std::string> importFunc;  // stub address -> C name
     std::unordered_map<uint32_t, const JumpTable*> tables; // bctr address -> table
     std::unordered_set<uint32_t> spinHints;                // insert ppcSpinHint() before these instructions
+    std::unordered_set<uint32_t> entryHooks;               // functions that call ppcEntryHook() on entry
 
     Program(const rpx::Module& mod, const Analysis& an) : m(mod), A(an) {
         TS = A.textStart; TE = A.textEnd;
@@ -98,6 +99,7 @@ public:
     std::string run() {
         collectLabels();
         out += fmt("PPC_HOOKABLE_FUNC(sub_%08X) {\n\tuint32_t ea; (void)ea;\n", F.start);
+        if (P.entryHooks.count(F.start)) out += fmt("\tif (ppcEntryHook(ctx, base, 0x%08Xu)) return;\n", F.start);
         bool fallsThrough = true;
         for (uint32_t pc = F.start; pc < F.end; pc += 4) {
             if (labels.count(pc)) out += fmt("loc_%08X:\n", pc);
@@ -700,6 +702,7 @@ void writeFile(const std::filesystem::path& p, const std::string& s) {
 CodegenStats generate(const rpx::Module& m, const Analysis& A, const CodegenOptions& opt) {
     namespace fs = std::filesystem;
     Program P(m, A);
+    P.entryHooks = opt.entryHooks;
     CodegenStats st;
     fs::create_directories(opt.outDir);
     std::set<uint32_t> usedImports;
