@@ -191,13 +191,57 @@ void cameraObjectSearch() {
     g_probeRx = kStickProbeX;
 }
 }
+
+// Calibration for the turn test: find the controller values (02C07C84's r3) that reverse with the stick.
+std::atomic<bool> g_kickCalibrating{false};
+std::atomic<bool> g_kickCalibrated{false};
+void cameraKickCalibrate() {
+    using namespace std::chrono_literals;
+    auto f = [](uint32_t a) { uint32_t b = __builtin_bswap32(*(const uint32_t*)gptr(a)); float v; memcpy(&v, &b, 4); return v; };
+    g_kickCalibrating = true;
+    g_probeRx = kStickProbeX;
+    std::this_thread::sleep_for(300ms);
+    cafe::hookCaptureStart();
+    std::this_thread::sleep_for(200ms);
+    const cafe::HookCapture* caps = nullptr;
+    int nc = cafe::hookCaptureStop(&caps);
+    uint32_t ctl = 0;
+    for (int i = 0; i < nc; i++) if (caps[i].func == 0x02C07C84) ctl = caps[i].r[0];
+    if (!ctl) { log(Log::Info, "camera kick: controller update not seen (is hooks.txt in the recompiled code?)"); g_kickCalibrating = false; return; }
+    const uint32_t n = 0x2000 / 4;
+    std::vector<float> v0(n), d1(n);
+    for (uint32_t i = 0; i < n; i++) v0[i] = f(ctl + i * 4);
+    std::this_thread::sleep_for(500ms);
+    for (uint32_t i = 0; i < n; i++) d1[i] = f(ctl + i * 4) - v0[i];
+    g_probeRx = -kStickProbeX;
+    std::this_thread::sleep_for(400ms);
+    for (uint32_t i = 0; i < n; i++) v0[i] = f(ctl + i * 4);
+    std::this_thread::sleep_for(500ms);
+    std::vector<uint32_t> offs;
+    for (uint32_t i = 0; i < n; i++) {
+        float v = f(ctl + i * 4), d2 = v - v0[i];
+        if (!std::isfinite(v) || d1[i] == 0.0f) continue;
+        if (d1[i] * d2 < 0.0f && std::fabs(d2) > 0.4f * std::fabs(d1[i]) && std::fabs(d2) < 2.5f * std::fabs(d1[i]))
+            offs.push_back(i * 4);
+    }
+    cafe::cameraKickSetFields(offs);
+    log(Log::Info, "camera kick: calibrated on controller %08X, %zu values turn with the camera", ctl, offs.size());
+    g_kickCalibrating = false;
+    g_kickCalibrated = true;
+}
+}
 namespace cafe {
 // F7 with CAFE_STICK_PROBE=1: scan now (press it while walking around in the game, camera active)
 void stickProbeScanNow() {
     if (!getenv("CAFE_STICK_PROBE")) return;
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
-    if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") { cafe::cameraKickRequest(); return; }
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "camkick") {
+        // first F7: calibrate (the camera turns right, then left, by itself), then every F7 turns it 30 degrees
+        if (!g_kickCalibrated && !g_kickCalibrating) std::thread([] { cameraKickCalibrate(); }).detach();
+        else if (g_kickCalibrated) cafe::cameraKickRequest();
+        return;
+    }
     static const bool s_camobj = std::string(getenv("CAFE_STICK_PROBE")) == "camobj";
     if (s_camobj) std::thread([] { cameraObjectSearch(); }).detach();
     else if (s_camera) std::thread([] { cameraAngleSearch(); }).detach();
@@ -220,7 +264,7 @@ HLE_FUNC(vpad, VPADRead) {
     static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;
     // (camkick leaves the stick alone so the turn test is the only thing moving the camera)
     static const bool s_kickOnly = s_probe && std::string(getenv("CAFE_STICK_PROBE")) == "camkick";
-    if (s_probe && !s_kickOnly) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
+    if (s_probe && (!s_kickOnly || g_kickCalibrating)) { p.rx = g_probeRx.load(); p.ry = kStickProbeY; stickProbeStart(); }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);
     wr8(buf + 0xA1, 0xC0);          // battery: full
     if (err) wr32(err, 0);
