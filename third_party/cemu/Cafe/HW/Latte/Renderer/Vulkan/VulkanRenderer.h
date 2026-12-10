@@ -191,6 +191,7 @@ public:
 	virtual ~VulkanRenderer();
 
 	static VulkanRenderer* GetInstance();
+	bool UsesHostMemoryForCache() const { return m_useHostMemoryForCache; } // recomp
 
 	void UnrecoverableError(const char* errMsg) const;
 

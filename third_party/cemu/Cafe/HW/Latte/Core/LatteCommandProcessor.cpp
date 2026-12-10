@@ -1,7 +1,10 @@
+#include <deque>
+void LatteCP_processDeferredEOP(bool allowSubmit); // recomp: see LatteCP_itEventWriteEOP
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/OS/libs/gx2/GX2.h" // for write gatherer and special state. Get rid of dependency
 #include "Cafe/OS/libs/gx2/GX2_Event.h" // for notification callbacks
 #include "Cafe/HW/Latte/Renderer/Renderer.h"
+#include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
@@ -194,7 +197,7 @@ uint32 LatteCP_readU32Deprc()
 
 		// still no command data available, do some other tasks
 		LatteTiming_HandleTimedVsync();
-		LatteAsyncCommands_checkAndExecute();
+		LatteAsyncCommands_checkAndExecute(); LatteCP_processDeferredEOP(true);
 		std::this_thread::yield();
 		performanceMonitor.gpuTime_idleTime.endMeasuring();
 	}
@@ -540,7 +543,7 @@ LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
 
 			// check if any GPU events happened
 			LatteTiming_HandleTimedVsync();
-			LatteAsyncCommands_checkAndExecute();
+			LatteAsyncCommands_checkAndExecute(); LatteCP_processDeferredEOP(true);
 		}
 		performanceMonitor.gpuTime_fenceTime.endMeasuring();
 	}
@@ -592,6 +595,39 @@ LatteCMDPtr LatteCP_itMemWrite(LatteCMDPtr cmd, uint32 nWords)
 	return cmd;
 }
 
+// recomp: with direct memory access the real GPU reads vertex/uniform data straight from game memory, so a retire
+// timestamp may only be written once the Vulkan command buffer holding the work before it has finished. Otherwise
+// the game reuses buffers the GPU hasn't read yet (objects vanish, grass floats).
+struct DeferredEOP { MPTR addr; uint64 value; uint64 cmdBufferId; };
+static std::deque<DeferredEOP> s_deferredEOP;
+
+static bool LatteCP_deferEOP()
+{
+	auto* vk = VulkanRenderer::GetInstance();
+	return vk && vk->UsesHostMemoryForCache();
+}
+
+void LatteCP_processDeferredEOP(bool allowSubmit)
+{
+	if (s_deferredEOP.empty())
+		return;
+	auto* vk = VulkanRenderer::GetInstance();
+	if (allowSubmit && s_deferredEOP.front().cmdBufferId >= vk->GetCurrentCommandBufferId())
+		vk->SubmitCommandBuffer(); // the work is still being recorded: send it so it can finish
+	vk->ProcessFinishedCommandBuffers();
+	bool wrote = false;
+	while (!s_deferredEOP.empty() && vk->HasCommandBufferFinished(s_deferredEOP.front().cmdBufferId))
+	{
+		auto& e = s_deferredEOP.front();
+		stdx::atomic_ref<uint64be> atomicRef(*(uint64be*)memory_getPointerFromPhysicalOffset(e.addr));
+		atomicRef.store(e.value);
+		s_deferredEOP.pop_front();
+		wrote = true;
+	}
+	if (wrote)
+		TCL::TCLGPUNotifyNewRetirementTimestamp();
+}
+
 LatteCMDPtr LatteCP_itEventWriteEOP(LatteCMDPtr cmd, uint32 nWords)
 {
 	cemu_assert_debug(nWords == 5);
@@ -605,8 +641,14 @@ LatteCMDPtr LatteCP_itEventWriteEOP(LatteCMDPtr cmd, uint32 nWords)
 
 	if (word0 == 0x504 && (word2&0x40000000)) // todo - figure out the flags
 	{
-		stdx::atomic_ref<uint64be> atomicRef(*(uint64be*)memory_getPointerFromPhysicalOffset(word1));
 		uint64 val = ((uint64)word4 << 32) | word3;
+		if (LatteCP_deferEOP())
+		{
+			s_deferredEOP.push_back({ word1, val, VulkanRenderer::GetInstance()->GetCurrentCommandBufferId() });
+			LatteCP_processDeferredEOP(false); // retire what already finished; waiting loops submit the rest
+			return cmd;
+		}
+		stdx::atomic_ref<uint64be> atomicRef(*(uint64be*)memory_getPointerFromPhysicalOffset(word1));
 		atomicRef.store(val);
 	}
 	else
@@ -1319,7 +1361,7 @@ void LatteCP_processCommandBuffer(DrawPassContext& drawPassCtx)
 				{
 					LatteCP_itWaitRegMem(cmdData, nWords);
 					LatteTiming_HandleTimedVsync();
-					LatteAsyncCommands_checkAndExecute();
+					LatteAsyncCommands_checkAndExecute(); LatteCP_processDeferredEOP(true);
 					break;
 				}
 				case IT_MEM_WRITE:
@@ -1776,7 +1818,7 @@ void LatteCP_ProcessRingbuffer()
 		if (timerRecheck >= CP_TIMER_RECHECK)
 		{
 			LatteTiming_HandleTimedVsync();
-			LatteAsyncCommands_checkAndExecute();
+			LatteAsyncCommands_checkAndExecute(); LatteCP_processDeferredEOP(true);
 			timerRecheck = 0;
 		}
 	}
