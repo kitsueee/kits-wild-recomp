@@ -162,22 +162,29 @@ void cameraSetElevation(uint8_t* base, uint32_t ctl, float elev) {
     place(ctl + 516, ctl + 532, ctl + 548);   // translation column of the camera matrix at +504
 }
 
-struct PitchState { uint32_t ctl = 0; float elev = 0; bool valid = false; };
+// The game keeps its own elevation and rebuilds the eye from it during its update, easing it back to the default
+// height. So the tilt is applied late in the update: in 02C0747C, which sets the final eye and view matrix from the
+// controller. The mouse's angle is kept here; it re-syncs only when the game's own angle jumps within one frame
+// (cutscene, respawn, another camera), not when it slowly drifts back to center.
+struct PitchState { uint32_t ctl = 0; float elev = 0; float lastGame = 0; bool valid = false; float pendingDeg = 0; };
 PitchState g_pitch;
+bool g_mouseOn = false;
 
-// called every frame while mouse look is on
-void cameraHoldPitch(uint8_t* base, uint32_t ctl, float mouseDegrees) {
-    if (!looksLikeOrbitController(base, ctl)) { g_pitch.valid = false; return; }
-    const float cur = currentElevation(base, ctl);
-    if (!std::isfinite(cur)) return;
-    // start from the game's angle; also re-sync when the game itself moved the camera a long way (cutscene, respawn)
-    if (!g_pitch.valid || g_pitch.ctl != ctl || std::fabs(cur - g_pitch.elev) > 20.0f * kPi / 180.0f) {
+void cameraQueuePitch(float mouseDegrees) { g_pitch.pendingDeg += mouseDegrees; }
+
+void cameraApplyPitch(uint8_t* base, uint32_t ctl) {
+    if (!looksLikeOrbitController(base, ctl)) { g_pitch.valid = false; g_pitch.pendingDeg = 0; return; }
+    const float game = currentElevation(base, ctl);   // where the game put the camera this frame
+    if (!std::isfinite(game)) return;
+    if (!g_pitch.valid || g_pitch.ctl != ctl || std::fabs(game - g_pitch.lastGame) > 20.0f * kPi / 180.0f) {
         g_pitch.ctl = ctl;
-        g_pitch.elev = cur;
+        g_pitch.elev = game;
         g_pitch.valid = true;
     }
-    g_pitch.elev = std::fmin(std::fmax(g_pitch.elev + mouseDegrees * kPi / 180.0f, kMinElev), kMaxElev);
-    if (std::fabs(cur - g_pitch.elev) > 1e-5f) cameraSetElevation(base, ctl, g_pitch.elev);
+    g_pitch.lastGame = game;
+    g_pitch.elev = std::fmin(std::fmax(g_pitch.elev + g_pitch.pendingDeg * kPi / 180.0f, kMinElev), kMaxElev);
+    g_pitch.pendingDeg = 0;
+    if (std::fabs(game - g_pitch.elev) > 1e-5f) cameraSetElevation(base, ctl, g_pitch.elev);
 }
 
 namespace cafe {
@@ -209,10 +216,13 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
             {
                 float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
                 if (s_mouse.invertY) deg = -deg;
-                cameraHoldPitch(base, ctx.r[3], deg);                   // every frame, so the game can't re-center it
+                cameraQueuePitch(deg);                                   // applied in 02C0747C, later in this update
             }
         }
+        g_mouseOn = s_mouse.enabled;
     }
+    if (address == 0x02C0747C && g_mouseOn)
+        cameraApplyPitch(base, ctx.r[3]);   // every frame, so the game's re-centering can't pull it back
     if (g_capture.load(std::memory_order_relaxed)) {
         // remember the arguments of the first call of each hooked function
         int n = g_capCount.load();
