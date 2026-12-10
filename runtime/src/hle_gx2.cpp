@@ -325,7 +325,7 @@ struct Gx2Wait {
     ~Gx2Wait() {
         auto* c = cafe::currentGuestContext();
         auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-        cafe::waitProfileAdd(kind, 0, c ? c->lr : 0, uint64_t(ns));
+        cafe::waitProfileAdd(kind, cafe::currentThreadAddr(), c ? c->lr : 0, uint64_t(ns));
     }
 };
 void waitHeadlessVsync() {

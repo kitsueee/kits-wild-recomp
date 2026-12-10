@@ -1,3 +1,4 @@
+#include <cstring>
 #include <tuple>
 // Guest memory, function lookup, HLE dispatch, CPU helpers, logging, crash reporting.
 #include "runtime.h"
@@ -305,9 +306,16 @@ std::string waitProfileTake(double seconds) {
     std::vector<std::pair<WaitKey, WaitStat>> v;
     { std::lock_guard<std::mutex> lk(g_waitProfMutex); v.assign(g_waitProf.begin(), g_waitProf.end()); g_waitProf.clear(); }
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.ns > b.second.ns; });
+    // the frame thread (the one that swaps buffers) first: everything it waits on, since that sets the frame rate
+    uint32_t frameThread = 0;
+    for (auto& [k, w] : v) if (!strcmp(k.kind, "SwapScanBuf")) { frameThread = k.thread; break; }
+    std::vector<std::pair<WaitKey, WaitStat>> sel;
+    for (auto& e : v) if (frameThread && e.first.thread == frameThread && sel.size() < 14) sel.push_back(e);
+    for (auto& e : v) if (e.first.thread != frameThread && sel.size() < 20) sel.push_back(e);
+    v = sel;
     std::string out;
     char buf[160];
-    for (size_t i = 0; i < v.size() && i < 10; i++) {
+    for (size_t i = 0; i < v.size(); i++) {
         snprintf(buf, sizeof buf, "\n    %-12s thread %08X lr %08X: %5.0f ms/s, %6.1f per s, %.2f ms each", v[i].first.kind,
                  v[i].first.thread, v[i].first.lr, v[i].second.ns / 1e6 / seconds, v[i].second.count / seconds,
                  v[i].second.ns / 1e6 / double(v[i].second.count));
