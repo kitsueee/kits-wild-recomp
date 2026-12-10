@@ -105,6 +105,12 @@ std::string serialize(const UserSettings& s) {
          "sensitivity = " << fmtf(s.mouse.sensitivity) << "\n"
          "invert_x = " << b(s.mouse.invertX) << "\n"
          "invert_y = " << b(s.mouse.invertY) << "\n\n";
+    o << "[game]\n"
+         "; Your own dump of the game (base game, update v208, optional DLC). Any folders work: they don't have to\n"
+         "; be inside an emulator. Leave empty to be asked on start. Command-line folders override these.\n"
+         "base = " << s.game.base << "\n"
+         "update = " << s.game.update << "\n"
+         "dlc = " << s.game.dlc << "\n\n";
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
          "; Mods are applied when the game starts.\n";
@@ -145,6 +151,13 @@ void parse(const std::string& text, UserSettings& out) {
                 m.enabled = !(state == "off" || state == "false" || state == "0");
                 if (!m.folder.empty()) mods.push_back(m);
             }
+            continue;
+        }
+        if (section == "game") {   // paths may contain ';' or '#'
+            std::string raw = trim(line.substr(eq + 1));
+            if (key == "base") out.game.base = raw;
+            else if (key == "update") out.game.update = raw;
+            else if (key == "dlc") out.game.dlc = raw;
             continue;
         }
         kv[section + "." + key] = val;

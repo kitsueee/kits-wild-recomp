@@ -100,8 +100,10 @@ int main(int argc, char** argv) {
         g_minSwapInterval = 0;
         log(Log::Info, "FPS++ is built in: frame rate is up to FPS++ and the frame rate cap setting");
     }
-    if (dirs.size() < 2) {
-        fprintf(stderr, "usage: %s <base-title-dir> <update-title-dir> [dlc-title-dir] [--seconds N] [--fps 30|60] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n", argv[0]);
+    // game folders: command line, else settings.ini [game], else (Windows) a folder picker; remembered afterwards
+    if (!resolveGameFolders(dirs)) {
+        fprintf(stderr, "usage: %s [<base-title-dir> <update-title-dir> [dlc-title-dir]] [--seconds N] [--fps 30|60] [--screenshots N] [--headless] [--sync-shaders] [--overlay] [--trace-hle]\n"
+                        "Without folders, the ones saved in settings.ini [game] are used.\n", argv[0]);
         return 2;
     }
     const std::string base = dirs[0], update = dirs[1], dlc = dirs.size() > 2 ? dirs[2] : "";

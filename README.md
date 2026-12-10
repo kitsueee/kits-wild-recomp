@@ -25,7 +25,7 @@ What works today:
 ### Project setup
 - [x] Project skeleton and CMake build (Windows and Linux)
 - [x] Windows toolchain verified (Visual Studio 2022, clang-cl, Ninja)
-- [x] Game files read directly from a Cemu `mlc01/usr/title` folder (base, update, DLC)
+- [x] Game files read directly from your own dumped title folders (base, update, DLC), anywhere on disk; no emulator needed
 
 ### Step 1: Loader
 - [x] RPX/RPL parser (zlib-compressed sections, imports/exports, relocations, file info)
@@ -178,7 +178,7 @@ cmake -S . -B build
 cmake --build build --config Release
 
 # 2. generate the game code from YOUR executable (keep the output private)
-$t = "C:\path\to\cemu\mlc01\usr\title"
+$t = "D:\path\to\your\dump"   # wherever your own dumped title folders are
 .\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc
 
 # 3. build the game with Clang
@@ -191,7 +191,8 @@ $fps = "C:\path\to\cemu\graphicPacks\downloadedGraphicPacks\BreathOfTheWild\Mods
 .\build\Release\cafe-recomp.exe "$t\0005000e\101c9400\code\U-King.rpx" D:\ppc hooks.txt --patch $fps --var '$fpsLimitNormal=360'
 # then rebuild (step 3). Settings (F1) > Display > Frame rate cap picks the actual cap.
 
-# 4. run (base, update, DLC title folders)
+# 4. run. The first time, pass your base, update and DLC folders (or start without them and pick them in the
+#    folder dialogs); they are saved in settings.ini [game], so afterwards just run .\build-game\botw.exe
 .\build-game\botw.exe "$t\00050000\101c9400" "$t\0005000e\101c9400" "$t\0005000c\101c9400" --seconds 30 2> run.log
 ```
 
@@ -211,7 +212,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target cafe-recomp cafe-patchcheck
 
 # 2. generate the game code from YOUR executable (keep the output private)
-t=~/path/to/mlc01/usr/title
+t=~/path/to/your/dump   # wherever your own dumped title folders are
 ./build/cafe-recomp "$t/0005000e/101c9400/code/U-King.rpx" ~/ppc hooks.txt
 #    optional FPS++ (from your own disk): add --patch /path/to/FPS++ --var '$fpsLimitNormal=360'
 

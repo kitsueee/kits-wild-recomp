@@ -115,6 +115,8 @@ PPCContext* currentGuestContext();
 // wait profile: time game threads spend blocked, by kind / thread / caller (logged every few seconds)
 void waitProfileAdd(const char* kind, uint32_t thread, uint32_t lr, uint64_t ns);
 std::string waitProfileTake(double seconds);
+// game folders (base, update[, dlc]): from the command line, settings.ini [game] or a folder picker
+bool resolveGameFolders(std::vector<std::string>& dirs);
 void setCurrentGuestContext(PPCContext* ctx);
 // Audio (audio_glue.cpp)
 void sndCoreRegister();

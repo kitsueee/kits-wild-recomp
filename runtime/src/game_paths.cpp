@@ -1,0 +1,106 @@
+// Finding the user's own dump of the game: command-line folders, else settings.ini [game], else (Windows) ask
+// with a folder picker and remember the answer. No emulator install is needed: any folders with the right layout work.
+#include "runtime.h"
+#include "settings.h"
+#include <filesystem>
+#include <string>
+#include <vector>
+#if defined(_WIN32)
+#include <windows.h>
+#include <shobjidl.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace cafe {
+namespace {
+
+bool isBase(const std::string& d)   { return !d.empty() && fs::is_directory(fs::path(d) / "content") && fs::is_directory(fs::path(d) / "code"); }
+bool isUpdate(const std::string& d) { return !d.empty() && fs::exists(fs::path(d) / "code" / "U-King.rpx"); }
+bool isDlc(const std::string& d)    { return !d.empty() && fs::is_directory(fs::path(d) / "content"); }
+
+#if defined(_WIN32)
+std::string pickFolder(const wchar_t* title) {
+    std::string result;
+    HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) {
+        DWORD opts = 0;
+        dlg->GetOptions(&opts);
+        dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        dlg->SetTitle(title);
+        if (SUCCEEDED(dlg->Show(nullptr))) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&item))) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                    result = fs::path(path).string();
+                    CoTaskMemFree(path);
+                }
+                item->Release();
+            }
+        }
+        dlg->Release();
+    }
+    if (SUCCEEDED(init)) CoUninitialize();
+    return result;
+}
+
+void message(const char* text) { MessageBoxA(nullptr, text, "Breath of the Wild", MB_OK | MB_ICONINFORMATION); }
+
+// keep asking until the folder looks right or the user cancels
+std::string askFor(const wchar_t* title, bool (*valid)(const std::string&), const char* wrong) {
+    for (;;) {
+        std::string d = pickFolder(title);
+        if (d.empty()) return {};
+        if (valid(d)) return d;
+        message(wrong);
+    }
+}
+#endif
+
+} // namespace
+
+bool resolveGameFolders(std::vector<std::string>& dirs) {
+    UserSettings s = settingsGet();
+    bool changed = false;
+    if (dirs.size() < 2) {
+        dirs = {s.game.base, s.game.update};
+        if (!s.game.dlc.empty()) dirs.push_back(s.game.dlc);
+    }
+#if defined(_WIN32)
+    if (!isBase(dirs[0]) || !isUpdate(dirs[1])) {
+        message("Choose the folders of your own dump of the game.\n\n"
+                "1. Base game: the folder that contains code, content and meta.\n"
+                "2. Update (v1.5.0 / v208): the folder whose code folder contains U-King.rpx.\n"
+                "3. DLC (optional): the folder that contains content. Cancel to skip.");
+        if (!isBase(dirs[0])) {
+            dirs[0] = askFor(L"Base game folder (contains code, content, meta)", isBase,
+                             "That folder has no code and content folders. Pick the base game's title folder.");
+            if (dirs[0].empty()) return false;
+        }
+        if (!isUpdate(dirs[1])) {
+            dirs[1] = askFor(L"Update folder (its code folder contains U-King.rpx)", isUpdate,
+                             "No code\\U-King.rpx in that folder. Pick the update's title folder (v208).");
+            if (dirs[1].empty()) return false;
+        }
+        std::string dlc = askFor(L"DLC folder (optional, Cancel to skip)", isDlc, "That folder has no content folder.");
+        if (dirs.size() > 2) dirs[2] = dlc; else if (!dlc.empty()) dirs.push_back(dlc);
+        changed = true;
+    }
+#endif
+    if (!isBase(dirs[0]) || !isUpdate(dirs[1])) {
+        log(Log::Error, "game folders not set or wrong. Pass <base> <update> [dlc] on the command line or set them in "
+                        "settings.ini [game] (base: has code/ and content/, update: has code/U-King.rpx)");
+        return false;
+    }
+    if (changed || s.game.base != dirs[0] || s.game.update != dirs[1] || s.game.dlc != (dirs.size() > 2 ? dirs[2] : "")) {
+        s.game.base = dirs[0];
+        s.game.update = dirs[1];
+        s.game.dlc = dirs.size() > 2 ? dirs[2] : "";
+        settingsSet(s);   // remembered for next time
+    }
+    return true;
+}
+
+} // namespace cafe

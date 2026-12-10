@@ -72,6 +72,7 @@ void applyToRenderer(const UserSettings& s) {
 bool sameSettings(const UserSettings& a, const UserSettings& b) {
     const auto &da = a.display, &db = b.display;
     const auto &ca = a.color, &cb = b.color;
+    if (a.game.base != b.game.base || a.game.update != b.game.update || a.game.dlc != b.game.dlc) return false;
     if (a.mods.size() != b.mods.size()) return false;
     for (size_t i = 0; i < a.mods.size(); i++)
         if (a.mods[i].folder != b.mods[i].folder || a.mods[i].enabled != b.mods[i].enabled) return false;

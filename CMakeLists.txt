@@ -63,6 +63,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/window.cpp
   runtime/src/gpu_capture.cpp
   runtime/src/settings.cpp
+  runtime/src/game_paths.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp
   runtime/src/audio_out.cpp
@@ -170,6 +171,7 @@ target_compile_definitions(cafe_runtime PUBLIC ENABLE_VULKAN VK_NO_PROTOTYPES FM
   EMULATOR_VERSION_MAJOR=0 EMULATOR_VERSION_MINOR=0 EMULATOR_VERSION_PATCH=0)
 if(WIN32)
   target_compile_definitions(cafe_runtime PUBLIC VK_USE_PLATFORM_WIN32_KHR WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(cafe_runtime PUBLIC ole32 shell32)   # folder picker (game_paths.cpp)
 else()
   target_compile_definitions(cafe_runtime PUBLIC VK_USE_PLATFORM_XLIB_KHR VK_USE_PLATFORM_XCB_KHR)
 endif()
