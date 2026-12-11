@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <deque>
 #include <mutex>
+#include <vector>
 
 namespace cafe {
 namespace {
@@ -39,8 +40,57 @@ bool highlight(float& x, float& y) {
 
 bool menuOnSystemTab();
 namespace {
-// System tab: the selected option's number (a byte, 0 = first option; found with the syslist/sysopt probes)
-constexpr uint32_t kSystemOption = 0x12B99BDE;
+// System tab: the selected option's number is a byte (0 = first option) whose address changes between runs, so
+// it is found again each run: when an up/down move is made on the System tab, bytes in the likely heap areas are
+// compared before and after; the one that moved by exactly one in the right direction every time is it.
+uint32_t kSystemOption = 0;
+struct OptionSearch {
+    std::vector<uint32_t> cands;      // addresses still possible
+    std::vector<uint8_t> before;      // their values when the move started
+    int dir = 0;                      // +1 down, -1 up
+    std::chrono::steady_clock::time_point at{};
+    int moves = 0;
+} g_opt;
+const uint32_t kOptRegions[][2] = {{0x12000000, 0x14000000}, {0x38000000, 0x3A000000}};
+
+void optionMoveStart(int dir) {
+    if (kSystemOption) return;
+    if (g_opt.cands.empty()) {
+        // first move: copy the whole search area (64 MB) instead of listing every byte
+        g_opt.before.clear();
+        for (auto& r : kOptRegions) g_opt.before.insert(g_opt.before.end(), gptr(r[0]), gptr(r[0]) + (r[1] - r[0]));
+    } else {
+        g_opt.before.resize(g_opt.cands.size());
+        for (size_t i = 0; i < g_opt.cands.size(); i++) g_opt.before[i] = *gptr(g_opt.cands[i]);
+    }
+    g_opt.dir = dir;
+    g_opt.at = std::chrono::steady_clock::now();
+}
+void optionMoveCheck() {
+    if (kSystemOption || !g_opt.dir) return;
+    if (std::chrono::steady_clock::now() - g_opt.at < std::chrono::milliseconds(250)) return;
+    std::vector<uint32_t> keep;
+    if (g_opt.cands.empty()) {
+        size_t k = 0;
+        for (auto& r : kOptRegions)
+            for (uint32_t a = r[0]; a < r[1]; a++, k++)
+                if (g_opt.before[k] < 20 && int(*gptr(a)) == int(g_opt.before[k]) + g_opt.dir) keep.push_back(a);
+    } else {
+        for (size_t i = 0; i < g_opt.cands.size(); i++)
+            if (int(*gptr(g_opt.cands[i])) == int(g_opt.before[i]) + g_opt.dir) keep.push_back(g_opt.cands[i]);
+    }
+    g_opt.before.clear();
+    g_opt.before.shrink_to_fit();
+    g_opt.cands.swap(keep);
+    g_opt.dir = 0;
+    g_opt.moves++;
+    log(Log::Info, "system pointer: %zu option candidates after %d moves", g_opt.cands.size(), g_opt.moves);
+    if (g_opt.cands.size() == 1 || (g_opt.moves >= 4 && !g_opt.cands.empty())) {
+        kSystemOption = g_opt.cands.front();
+        log(Log::Info, "system pointer: option number at %08X", kSystemOption);
+    }
+    if (g_opt.cands.empty()) g_opt.moves = 0;   // start over with the next move
+}
 int g_sysTarget = -1;
 bool g_sysFirstDone = false;
 float g_sysFirstY = 0;
@@ -48,6 +98,10 @@ int g_sysFirstIdx = 0;
 
 // called with g_mutex held
 void systemTabPointer(bool hasPos, float my, bool leftClick) {
+    if (!kSystemOption) {
+        if (leftClick) g_steps.push_back({0, 0, kA});
+        return;   // still learning where the option number is: move up/down with the keys or stick once or twice
+    }
     const int cur = *gptr(kSystemOption);
     if (cur > 20) return;   // not the option number this run
     UserSettings s = settingsGet();
@@ -129,6 +183,17 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
 // called for every pad sample: applies the queued flicks (60 ms held, 60 ms released each)
 void menuClickApply(PadState& p) {
     std::lock_guard lk(g_mutex);
+    // learn the System option number from up/down moves (the player's or ours)
+    if (menuIsOpen() && menuOnSystemTab() && !kSystemOption) {
+        optionMoveCheck();
+        static int s_dir = 0;
+        float ly = p.ly;
+        if (!g_steps.empty() && g_stepDown) ly = g_steps.front().ly != 0 ? g_steps.front().ly : ly;
+        const uint32_t dpad = p.buttons & 0x0300;   // D-pad up 0x200 / down 0x100
+        int dir = ly > 0.5f || dpad == 0x200 ? -1 : (ly < -0.5f || dpad == 0x100 ? 1 : 0);
+        if (dir != 0 && s_dir == 0 && !g_opt.dir) optionMoveStart(dir);
+        s_dir = dir;
+    }
     if (g_steps.empty()) return;
     auto now = std::chrono::steady_clock::now();
     if (g_stepStart.time_since_epoch().count() == 0) { g_stepStart = now; g_stepDown = true; }
