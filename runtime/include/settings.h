@@ -55,6 +55,9 @@ struct MouseSettings {
     bool  menuPointer = true;   // show the cursor in the inventory without holding the pointer key
     bool  invCalibrated = false;
     float invCalX = 0.0f, invCalY = 0.0f;
+    // System tab list: screen y (1280x720) of option 0 and the distance between options (two calibration clicks)
+    bool  sysCalibrated = false;
+    float sysOriginY = 0.0f, sysSpacing = 0.0f;
 };
 inline float mouseDegreesPerCount(const MouseSettings& m) { return 0.022f * m.sensitivity; }
 

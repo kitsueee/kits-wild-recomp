@@ -37,7 +37,44 @@ bool highlight(float& x, float& y) {
 }
 } // namespace
 
+bool menuOnSystemTab();
 namespace {
+// System tab: the selected option's number (a byte, 0 = first option; found with the syslist/sysopt probes)
+constexpr uint32_t kSystemOption = 0x12B99BDE;
+int g_sysTarget = -1;
+bool g_sysFirstDone = false;
+float g_sysFirstY = 0;
+int g_sysFirstIdx = 0;
+
+// called with g_mutex held
+void systemTabPointer(bool hasPos, float my, bool leftClick) {
+    const int cur = *gptr(kSystemOption);
+    if (cur > 20) return;   // not the option number this run
+    UserSettings s = settingsGet();
+    if (!s.mouse.sysCalibrated) {
+        if (!leftClick || !hasPos) return;
+        if (!g_sysFirstDone) {
+            g_sysFirstDone = true; g_sysFirstY = my; g_sysFirstIdx = cur;
+            log(Log::Info, "system pointer: first calibration click (option %d); move to another option and click it", cur);
+        } else if (cur != g_sysFirstIdx) {
+            s.mouse.sysSpacing = (my - g_sysFirstY) / float(cur - g_sysFirstIdx);
+            s.mouse.sysOriginY = g_sysFirstY - g_sysFirstIdx * s.mouse.sysSpacing;
+            s.mouse.sysCalibrated = std::fabs(s.mouse.sysSpacing) > 5.0f;
+            g_sysFirstDone = false;
+            settingsSet(s);
+            log(Log::Info, "system pointer: calibrated (option 0 at y %.1f, %.1f apart)", s.mouse.sysOriginY, s.mouse.sysSpacing);
+        }
+        return;
+    }
+    if (leftClick) { g_steps.push_back({0, 0, kA}); return; }
+    if (!hasPos || !g_steps.empty()) return;
+    const int tgt = std::clamp(int(std::lround((my - s.mouse.sysOriginY) / s.mouse.sysSpacing)), 0, 20);
+    if (tgt == g_sysTarget) return;
+    g_sysTarget = tgt;
+    const int d = tgt - cur;
+    for (int i = 0; i < std::abs(d); i++) g_steps.push_back({0, d > 0 ? -1.0f : 1.0f, 0});
+}
+
 int g_targetCol = -9999, g_targetRow = -9999;   // slot the mouse was last over (rows counted from the layout origin)
 } // namespace
 
@@ -45,7 +82,7 @@ int g_targetCol = -9999, g_targetRow = -9999;   // slot the mouse was last over 
 // there; a left click presses A, a right click B. mx, my: the mouse in 1280x720 picture coordinates.
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick) {
     std::lock_guard lk(g_mutex);
-    if (!held) { g_targetCol = g_targetRow = -9999; return; }
+    if (!held) { g_targetCol = g_targetRow = -9999; g_sysTarget = -1; return; }
     {   // diagnostics: log the highlight x/y and the item index whenever they change while the pointer is held
         static float s_lx = NAN, s_ly = NAN;
         static uint32_t s_li = 0xFFFFFFFF;
@@ -59,6 +96,7 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
     if (rightClick) { g_steps.push_back({0, 0, kB}); return; }
     float x, y;
     const bool ok = highlight(x, y);
+    if (menuOnSystemTab()) { systemTabPointer(hasPos, my, leftClick); return; }
     if (leftClick) {
         UserSettings s = settingsGet();
         if (ok && hasPos && !s.mouse.invCalibrated) {

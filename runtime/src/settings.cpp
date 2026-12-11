@@ -112,7 +112,11 @@ std::string serialize(const UserSettings& s) {
          "; inventory_grid_set = false to redo it)\n"
          "inventory_grid_set = " << b(s.mouse.invCalibrated) << "\n"
          "inventory_grid_x = " << s.mouse.invCalX << "\n"
-         "inventory_grid_y = " << s.mouse.invCalY << "\n\n";
+         "inventory_grid_y = " << s.mouse.invCalY << "\n"
+         "; System tab: set by two clicks on the highlighted option (move to another option between them)\n"
+         "system_list_set = " << b(s.mouse.sysCalibrated) << "\n"
+         "system_list_y = " << s.mouse.sysOriginY << "\n"
+         "system_list_spacing = " << s.mouse.sysSpacing << "\n\n";
     o << "[game]\n"
          "; Your own dump of the game (base game, update v208, optional DLC). Any folders work: they don't have to\n"
          "; be inside an emulator. Leave empty to be asked on start. Command-line folders override these.\n"
@@ -253,6 +257,9 @@ void parse(const std::string& text, UserSettings& out) {
     s.mouse.invCalibrated = getb("mouse.inventory_grid_set", false);
     s.mouse.invCalX = getf("mouse.inventory_grid_x", 0.0f, -4000.0f, 4000.0f);
     s.mouse.invCalY = getf("mouse.inventory_grid_y", 0.0f, -4000.0f, 4000.0f);
+    s.mouse.sysCalibrated = getb("mouse.system_list_set", false);
+    s.mouse.sysOriginY = getf("mouse.system_list_y", 0.0f, -4000.0f, 4000.0f);
+    s.mouse.sysSpacing = getf("mouse.system_list_spacing", 0.0f, -1000.0f, 1000.0f);
     s.mods = mods;
     out = s;
 }
