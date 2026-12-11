@@ -139,6 +139,74 @@ void inventorySlotProbeStep() {
     g_rowOf5.clear();
 }
 
+// Menu probe (CAFE_STICK_PROBE=menu), F7 seven times:
+//   1 playing (menu closed)  2 inventory open  3 closed  4 open   -> values that flip with the menu (open flag)
+//   5 System tab, first option  6 second option  7 third option     -> the System list's highlight position
+void menuProbeStep() {
+    static std::vector<uint8_t> snap[7];
+    static int step = 0;
+    if (step >= 7) step = 0;
+    static const char* what[] = {"menu closed", "inventory open", "menu closed", "inventory open",
+                                 "System: first option", "System: second option", "System: third option"};
+    snapshot(snap[step]);
+    log(Log::Info, "menu probe: snapshot %d (%s) taken", step + 1, what[step]);
+    step++;
+    const size_t n = kEnd - kStart;
+    if (step == 4) {
+        int shown = 0;
+        for (size_t o = 0; o + 4 <= n && shown < 60; o += 4) {
+            uint32_t a = be<uint32_t>(&snap[0][o]), b = be<uint32_t>(&snap[1][o]), c = be<uint32_t>(&snap[2][o]), d = be<uint32_t>(&snap[3][o]);
+            if (a == b || a != c || b != d) continue;
+            if (!((a <= 1 && b <= 1) || (a <= 16 && b <= 16 && o < 0x01000000))) continue;   // flags, or small states in static data
+            log(Log::Info, "menu open flag: %08X  closed %u open %u", uint32_t(kStart + o), a, b);
+            shown++;
+        }
+        // byte flags too, but only in the game's static data (lasting addresses)
+        for (size_t o = 0; o < 0x01000000 && shown < 120; o++) {
+            uint8_t a = snap[0][o], b = snap[1][o], c = snap[2][o], d = snap[3][o];
+            if (a == b || a != c || b != d || a > 1 || b > 1) continue;
+            log(Log::Info, "menu open flag: u8 %08X  closed %u open %u", uint32_t(kStart + o), a, b);
+            shown++;
+        }
+        log(Log::Info, "menu probe: %d open-flag candidates; now go to the System tab, first option, and press F7", shown);
+        for (int k = 0; k < 4; k++) { snap[k].clear(); snap[k].shrink_to_fit(); }
+    }
+    if (step == 7) {
+        auto fl = [](const uint8_t* p) { uint32_t u = be<uint32_t>(p); float f; memcpy(&f, &u, 4); return f; };
+        std::vector<uint32_t> ys;
+        for (size_t o = 4; o + 4 <= n; o += 4) {
+            float a = fl(&snap[4][o]), b = fl(&snap[5][o]), c = fl(&snap[6][o]);
+            float xa = fl(&snap[4][o - 4]), xc = fl(&snap[6][o - 4]);
+            float s1 = b - a, s2 = c - b;
+            if (!(std::fabs(a) < 2000.0f) || std::fabs(s1) < 15.0f || std::fabs(s1) > 300.0f || std::fabs(s1 - s2) > 0.5f) continue;
+            if (std::fabs(xa - xc) > 0.5f || !(std::fabs(xa) < 2000.0f)) continue;   // the float before it (x) stays
+            if (ys.size() < 30) {
+                log(Log::Info, "system list: y at %08X  %.1f %.1f %.1f  (x %.1f)", uint32_t(kStart + o), a, b, c, xa);
+                ys.push_back(uint32_t(kStart + o));
+            }
+        }
+        log(Log::Info, "system list: %zu candidates; move up and down the options for 8 s", ys.size());
+        for (int k = 4; k < 7; k++) { snap[k].clear(); snap[k].shrink_to_fit(); }
+        std::thread([ys] {
+            using namespace std::chrono_literals;
+            auto rf = [](uint32_t a) { uint32_t u = be<uint32_t>(gptr(a)); float f; memcpy(&f, &u, 4); return f; };
+            std::vector<float> last(ys.size(), NAN);
+            for (int t = 0; t < 40; t++) {
+                std::string line;
+                bool changed = false;
+                for (size_t k = 0; k < ys.size() && k < 12; k++) {
+                    float v = rf(ys[k]);
+                    if (v != last[k]) changed = true;
+                    last[k] = v;
+                    char b[24]; snprintf(b, sizeof b, " %.0f", v); line += b;
+                }
+                if (changed) log(Log::Info, "system live %4.1fs:%s", t * 0.2, line.c_str());
+                std::this_thread::sleep_for(200ms);
+            }
+        }).detach();
+    }
+}
+
 // Highlight writer probe (CAFE_STICK_PROBE=invwatch, F7 once with the inventory open): the last two runs had the
 // highlight x/y at 435797B0/435797B4 (x -521..-129 in steps of 98, y 44, 142, ...). Check that, then watch it for
 // 10 s while the cursor moves to name the code that moves the highlight.
