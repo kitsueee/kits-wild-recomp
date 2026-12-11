@@ -38,6 +38,7 @@ const PadActionInfo kActions[kPadActionCount] = {
     {"camera_right", "Camera right", "Right stick right", "L"},
     {"pointer", "Pointer", "Hold to show the cursor (the inventory shows it by itself)", "Left Alt"},
     {"screenshot", "Screenshot", "Save a screenshot to the screenshots folder", "F12"},
+    {"photo_mode", "Photo mode", "Free camera: move with the move keys, look with the mouse, up/down with jump/crouch", "P"},
 };
 
 struct Named { int code; const char* name; };

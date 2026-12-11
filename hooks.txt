@@ -12,3 +12,7 @@
 # camera controller update chain: 02C07C84 -> 02C08DE8 -> 02C0747C (sets the eye position) -> 0318FF5C -> 030BF280 (sets the view matrix)
 02C07C84
 02C0747C
+# photo mode: sead::LookAtCamera matrix update (r3 = camera: eye +52, look-at +64, up +76)
+030BF280
+# photo mode: once per frame in the game framework (r3 = framework; FPS++ reads a fixed speed from +0xD0)
+031FA880

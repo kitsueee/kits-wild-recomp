@@ -162,6 +162,7 @@ Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved
 | Right stick click | V |
 | Pointer (hold): shows the cursor. In the inventory the highlight follows the slot under the mouse; left click uses it (A), right click goes back (B). The first click calibrates: put it on the highlighted slot. | Left Alt |
 | Screenshot: saves a PNG to the `screenshots` folder (next to `settings.ini`) | F12 |
+| Photo mode: a free camera. Fly with the move keys, look with the mouse (or right stick), Space / Left Ctrl go up / down, Left Shift is faster. With FPS++ the world freezes too. Press again to leave. | P |
 
 Input is ignored while the game window isn't focused.
 

@@ -7,6 +7,7 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ### Added
 - **One-step setup on Windows:** double-click `setup.bat`. It finds Visual Studio with Clang, asks for your own game dump with folder pickers (linked into `game\`), asks about FPS++, builds everything and starts the game. `play.bat` starts it afterwards; saves, settings and logs go in `play\`.
 - **Screenshot key** (F12, rebindable): saves a PNG to `screenshots\`.
+- **Photo mode** (P, rebindable, first version): a free camera flown with the move keys and the mouse, up to 150 m from where it starts; with FPS++ the world freezes while it's on. Needs the game code generated again (new hooks in `hooks.txt`).
 - **Mouse in the inventory:** while the inventory is open the cursor shows by itself (Settings > Mouse), the highlight follows the slot under the mouse, left click = A, right click = B; Left Alt shows the cursor anywhere. One calibration click on the highlighted slot. The System tab is still in progress: its option number is found automatically each run, but the list calibration doesn't work yet.
 - **Rebindable keyboard and mouse buttons** (F1 > Controls) with a PC default layout; side mouse buttons open the weapon and shield menus.
 - Tab no longer swaps to the GamePad screen.

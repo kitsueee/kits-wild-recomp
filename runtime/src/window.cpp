@@ -356,6 +356,20 @@ void samplePad() {
         p.ry = pick(p.ry, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]));
         break;
     }
+    {   // photo mode: the move/camera/jump/crouch/run inputs fly the free camera; the game gets no input meanwhile
+        static bool s_photoKey = false;
+        const bool pk = held(PA::PhotoMode);
+        if (pk && !s_photoKey && !cafe::settingsUiIsOpen() && (cafe::photoModeOn() || !cafe::menuIsOpen())) cafe::photoModeToggle();
+        s_photoKey = pk;
+        if (cafe::photoModeOn()) {
+            cafe::PhotoInput in;
+            in.moveX = p.lx; in.moveY = p.ly; in.lookX = p.rx; in.lookY = p.ry;
+            in.up = float((p.buttons & VPAD_X) ? 1 : 0) - float((p.buttons & VPAD_STICK_L) ? 1 : 0);
+            in.fast = (p.buttons & VPAD_B) != 0;
+            cafe::photoModeSetInput(in);
+            p = cafe::PadState{};
+        }
+    }
     {   // screenshot key: picked up by the main loop (main.cpp)
         static bool s_shot = false;
         const bool shot = held(PA::Screenshot);

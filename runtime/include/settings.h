@@ -144,6 +144,11 @@ MouseState windowGetMouse();    // wheel is consumed (reset) by this call
 MouseState windowPeekMouse();   // same, without consuming the wheel
 // Mouse look (window.cpp): raw mouse movement in counts since the last call, while the mouse is captured.
 void mouseLookTake(float& dx, float& dy);
+// photo mode (hooks.cpp): a free camera; with FPS++ the world is frozen too
+struct PhotoInput { float moveX = 0, moveY = 0, up = 0, lookX = 0, lookY = 0; bool fast = false; };
+void photoModeToggle();
+bool photoModeOn();
+void photoModeSetInput(const PhotoInput& in);
 bool mouseLookCaptured();
 // bow aiming / lock-on (ZL or ZR held): mouse look drives the right stick instead of the orbit camera
 bool mouseLookStickMode();

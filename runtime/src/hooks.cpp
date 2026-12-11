@@ -11,6 +11,8 @@
 #include <vector>
 #include <string>
 #include <cstdio>
+#include <chrono>
+#include <mutex>
 
 namespace cafe {
 
@@ -324,12 +326,149 @@ void cameraKickSetFields(const std::vector<uint32_t>& offsets) {
 // pitch test (CAFE_STICK_PROBE=campitch3): while set, the controller's pitch angle (+13800, degrees) is forced
 // to this value at the start of each camera update; NaN = off
 std::atomic<float> g_pitchForceDeg{NAN};
+
+// ---- photo mode ----
+// Free camera: the game's view camera (a sead::LookAtCamera; its eye, look-at point and up vector are rewritten at the
+// start of its matrix update, 030BF280) is flown with the move keys and the mouse. The game gets no input meanwhile
+// (window.cpp). With FPS++ the world is frozen as well: FPS++ reads a fixed frame rate from framework+0xD0 when it's
+// non-zero, and a huge frame rate makes every per-frame step (actors, physics, animation, weather) next to nothing.
+namespace cafe {
+namespace {
+std::atomic<bool> g_photoOn{false};
+std::atomic<uint32_t> g_photoGen{0};
+std::mutex g_photoMutex;
+PhotoInput g_photoIn;
+}
+void photoModeToggle() {
+    const bool on = !g_photoOn.load();
+    g_photoGen++;
+    g_photoOn = on;
+    log(Log::Info, "photo mode %s", on ? "on" : "off");
+}
+bool photoModeOn() { return g_photoOn.load(std::memory_order_relaxed); }
+void photoModeSetInput(const PhotoInput& in) { std::lock_guard lk(g_photoMutex); g_photoIn = in; }
+}
+
+namespace {
+constexpr float kPhotoFrozenFps = 1.0e6f;    // FPS++ fixed frame rate while frozen
+constexpr float kPhotoMaxDistance = 150.0f;  // metres from where the camera started (the world is only loaded near Link)
+std::atomic<float> g_eyeX{0}, g_eyeY{0}, g_eyeZ{0};   // the orbit camera's eye this frame (02C07C84)
+std::atomic<bool> g_eyeValid{false};
+struct PhotoCam {
+    uint32_t gen = 0;
+    bool active = false;
+    uint32_t cams[4] = {};
+    int camCount = 0;
+    float pos[3] = {}, start[3] = {};
+    float yaw = 0, pitch = 0;
+    std::chrono::steady_clock::time_point last{};
+    bool loggedMiss = false;
+} g_photo;
+bool g_frozen = false;
+uint32_t g_frozenFw = 0;
+float g_frozenSaved = 0;
+
+void photoFramework(uint8_t* base, uint32_t fw) {
+    const bool want = cafe::photoModeOn() && cafe::fpsPatchActive();
+    if (want && !g_frozen) {
+        g_frozenFw = fw;
+        g_frozenSaved = rdf(base, fw + 0xD0);
+        g_frozen = true;
+    }
+    if (g_frozen && fw == g_frozenFw) {
+        if (want) wrf(base, fw + 0xD0, kPhotoFrozenFps);
+        else { wrf(base, fw + 0xD0, g_frozenSaved); g_frozen = false; }
+    }
+}
+
+void photoCamera(uint8_t* base, uint32_t cam) {
+    PhotoCam& s = g_photo;
+    const uint32_t gen = cafe::g_photoGen.load();
+    if (s.gen != gen) { s = PhotoCam{}; s.gen = gen; }
+    if (!cafe::photoModeOn()) return;
+    if (cam < 0x10000000u || cam > 0x4FFFFF00u) return;
+    float pos[3] = {rdf(base, cam + 52), rdf(base, cam + 56), rdf(base, cam + 60)};
+    float at[3] = {rdf(base, cam + 64), rdf(base, cam + 68), rdf(base, cam + 72)};
+    bool mine = false;
+    for (int i = 0; i < s.camCount; i++) if (s.cams[i] == cam) mine = true;
+    if (!mine) {
+        // the view camera is the one at the orbit camera's eye
+        if (!g_eyeValid.load()) {
+            if (!s.loggedMiss) { s.loggedMiss = true; cafe::log(cafe::Log::Info, "photo mode: no orbit camera this frame (try again on foot)"); }
+            return;
+        }
+        const float dx = pos[0] - g_eyeX.load(), dy = pos[1] - g_eyeY.load(), dz = pos[2] - g_eyeZ.load();
+        if (dx * dx + dy * dy + dz * dz > 0.5f * 0.5f || s.camCount >= 4) return;
+        s.cams[s.camCount++] = cam;
+        cafe::log(cafe::Log::Info, "photo mode: camera %08x at %.1f %.1f %.1f", cam, pos[0], pos[1], pos[2]);
+        if (!s.active) {
+            float d[3] = {at[0] - pos[0], at[1] - pos[1], at[2] - pos[2]};
+            const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (len < 1e-4f) { s.camCount--; return; }
+            for (float& v : d) v /= len;
+            s.yaw = std::atan2(d[0], d[2]);
+            s.pitch = std::asin(std::fmax(-1.0f, std::fmin(1.0f, d[1])));
+            for (int i = 0; i < 3; i++) s.pos[i] = s.start[i] = pos[i];
+            s.last = std::chrono::steady_clock::now();
+            s.active = true;
+        }
+    }
+    // move once per frame (several cameras may share the view)
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - s.last).count();
+    if (dt > 0.001f) {
+        s.last = now;
+        const float step = std::fmin(dt, 0.1f);
+        cafe::PhotoInput in;
+        { std::lock_guard lk(cafe::g_photoMutex); in = cafe::g_photoIn; }
+        static thread_local cafe::MouseSettings s_mouse;
+        static thread_local uint64_t s_tick = 0;
+        if ((s_tick++ % 30) == 0) s_mouse = cafe::settingsGet().mouse;
+        float mdx = 0, mdy = 0;
+        cafe::mouseLookTake(mdx, mdy);
+        const float k = cafe::mouseDegreesPerCount(s_mouse) * kPi / 180.0f;
+        float turn = -mdx * k, tilt = -mdy * k;   // mouse right = turn right, mouse up = look up
+        if (s_mouse.invertX) turn = -turn;
+        if (s_mouse.invertY) tilt = -tilt;
+        constexpr float kStickRadPerSec = 120.0f * kPi / 180.0f;
+        turn -= in.lookX * kStickRadPerSec * step;
+        tilt += in.lookY * kStickRadPerSec * step;
+        s.yaw += turn;
+        s.pitch = std::fmax(-1.5f, std::fmin(1.5f, s.pitch + tilt));
+        const float cp = std::cos(s.pitch), sp = std::sin(s.pitch), cy = std::cos(s.yaw), sy = std::sin(s.yaw);
+        const float fwd[3] = {sy * cp, sp, cy * cp};
+        const float right[3] = {-cy, 0.0f, sy};
+        const float speed = (in.fast ? 25.0f : 6.0f) * step;   // metres per second
+        for (int i = 0; i < 3; i++)
+            s.pos[i] += (fwd[i] * in.moveY + right[i] * in.moveX) * speed + (i == 1 ? in.up * speed : 0.0f);
+        float off[3] = {s.pos[0] - s.start[0], s.pos[1] - s.start[1], s.pos[2] - s.start[2]};
+        const float dist = std::sqrt(off[0] * off[0] + off[1] * off[1] + off[2] * off[2]);
+        if (dist > kPhotoMaxDistance)
+            for (int i = 0; i < 3; i++) s.pos[i] = s.start[i] + off[i] * (kPhotoMaxDistance / dist);
+    }
+    const float cp = std::cos(s.pitch);
+    const float fwd[3] = {std::sin(s.yaw) * cp, std::sin(s.pitch), std::cos(s.yaw) * cp};
+    for (int i = 0; i < 3; i++) {
+        wrf(base, cam + 52 + 4 * i, s.pos[i]);
+        wrf(base, cam + 64 + 4 * i, s.pos[i] + fwd[i]);
+    }
+    wrf(base, cam + 76, 0.0f); wrf(base, cam + 80, 1.0f); wrf(base, cam + 84, 0.0f);
+}
+}
 std::atomic<uint32_t> g_pitchCtl{0};
 
 bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
     using namespace cafe;
+    if (address == 0x030BF280) { photoCamera(base, ctx.r[3]); return false; }
+    if (address == 0x031FA880) { photoFramework(base, ctx.r[3]); return false; }
     if (address == 0x02C07C84) {
         g_pitchCtl = ctx.r[3];
+        if (looksLikeOrbitController(base, ctx.r[3])) {
+            g_eyeX = rdf(base, ctx.r[3] + 652); g_eyeY = rdf(base, ctx.r[3] + 656); g_eyeZ = rdf(base, ctx.r[3] + 660);
+            g_eyeValid = true;
+        } else {
+            g_eyeValid = false;
+        }
         if (float f = g_pitchForceDeg.load(); !std::isnan(f) && looksLikeOrbitController(base, ctx.r[3]))
             wrf(base, ctx.r[3] + 13800, f);
         if (g_kickPending.exchange(0))
@@ -340,7 +479,8 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
         if ((s_tick++ % 30) == 0) s_mouse = cafe::settingsGet().mouse;   // re-read settings about once a second
         // while ZL/ZR are held (bow aiming, lock-on) another camera is in charge: VPADRead turns the mouse into
         // right-stick input instead (see mouseLookStickMode), so leave the mouse movement for it
-        if (s_mouse.enabled && cafe::mouseLookStickMode()) g_pitchValid = false;
+        if (cafe::photoModeOn()) g_pitchValid = false;   // photo mode has the mouse
+        else if (s_mouse.enabled && cafe::mouseLookStickMode()) g_pitchValid = false;
         else if (s_mouse.enabled) {
             float dx = 0, dy = 0;
             cafe::mouseLookTake(dx, dy);

@@ -13,6 +13,7 @@ enum class PadAction : int {
     CameraUp, CameraDown, CameraLeft, CameraRight,
     Pointer,   // hold: show the cursor (inventory point-and-click)
     Screenshot,
+    PhotoMode,
     Count
 };
 constexpr int kPadActionCount = int(PadAction::Count);
