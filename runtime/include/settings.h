@@ -50,6 +50,10 @@ struct MouseSettings {
     float sensitivity = 2.0f;   // x 0.022 degrees per mouse count
     bool  invertX = false;
     bool  invertY = false;
+    // inventory point-and-click: where the menu's layout origin sits in 1280x720 screen space (set by the first
+    // Alt+click in the inventory, on the highlighted slot)
+    bool  invCalibrated = false;
+    float invCalX = 0.0f, invCalY = 0.0f;
 };
 inline float mouseDegreesPerCount(const MouseSettings& m) { return 0.022f * m.sensitivity; }
 

@@ -261,6 +261,14 @@ void samplePad() {
                 p.ty = float(std::clamp((cy - iy) / ih, 0.0, 1.0));
             }
         }
+        // inventory point-and-click (menu_click.cpp): on the press, in 1280x720 picture coordinates
+        static bool s_left = false, s_right = false;
+        const bool left = pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+        const bool right = pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+        if (left && !s_left && p.touch) cafe::menuClick(false, p.tx * 1280.0f, p.ty * 720.0f);
+        if (right && !s_right) cafe::menuClick(true, 0, 0);
+        s_left = left;
+        s_right = right;
     }
     for (auto& b : buttonActions) if (held(b.a)) p.buttons |= b.bit;
     p.lx = float(held(PA::MoveRight)) - float(held(PA::MoveLeft));
@@ -309,6 +317,7 @@ void samplePad() {
         p.ry = pick(p.ry, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]));
         break;
     }
+    cafe::menuClickApply(p);   // queued inventory moves from a click
     // stick directions also show up as buttons on the real GamePad
     if (p.lx < -0.5f) p.buttons |= VPAD_L_LEFT;  if (p.lx > 0.5f) p.buttons |= VPAD_L_RIGHT;
     if (p.ly > 0.5f) p.buttons |= VPAD_L_UP;     if (p.ly < -0.5f) p.buttons |= VPAD_L_DOWN;

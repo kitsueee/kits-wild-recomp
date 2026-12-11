@@ -109,6 +109,9 @@ struct PadState {
     bool touch = false; float tx = 0, ty = 0;   // GamePad touch screen: position 0..1 across the picture
 };
 PadState inputGetPad();
+// inventory point-and-click (menu_click.cpp): a click in 1280x720 picture coordinates, and the queued moves
+void menuClick(bool right, float mx, float my);
+void menuClickApply(PadState& p);
 // F9: capture the next frame's draws to capture/capture_NNN.txt (gpu_capture.cpp)
 void gpuCaptureRequest();
 void windowDestroy();

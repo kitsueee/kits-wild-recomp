@@ -1,0 +1,90 @@
+// Inventory point-and-click. Hold the touch pointer key (Left Alt), click a slot: the runtime flicks the left stick
+// toward it slot by slot, then presses A. Right click with the pointer held presses B.
+//
+// The highlight's position is a pair of floats in the inventory layout (x -521, -423, ... -129 across the 5 columns,
+// y 44, 142, ... down the rows; 98 units per slot), found with the invslot/invwatch probes at 435797B0. It has been
+// at the same address on every run so far; each click checks that the values still look like the grid before using
+// them. The layout's origin on screen is calibrated once: the first click goes on the highlighted slot.
+#include "runtime.h"
+#include "settings.h"
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <mutex>
+
+namespace cafe {
+namespace {
+constexpr uint32_t kHighlight = 0x435797B0;
+constexpr float kX0 = -521.0f, kSlot = 98.0f;
+constexpr int kColumns = 5;
+
+enum : uint32_t { kA = 0x8000, kB = 0x4000 };
+struct Step { float lx, ly; uint32_t buttons; };
+std::mutex g_mutex;
+std::deque<Step> g_steps;
+std::chrono::steady_clock::time_point g_stepStart{};
+bool g_stepDown = false;
+
+float rdf(uint32_t a) { uint32_t u; memcpy(&u, gptr(a), 4); u = __builtin_bswap32(u); float f; memcpy(&f, &u, 4); return f; }
+
+bool highlight(float& x, float& y) {
+    x = rdf(kHighlight); y = rdf(kHighlight + 4);
+    if (!std::isfinite(x) || !std::isfinite(y) || x < kX0 - 1 || x > kX0 + kSlot * (kColumns - 1) + 1 || std::fabs(y) > 2000) return false;
+    float col = (x - kX0) / kSlot;
+    return std::fabs(col - std::round(col)) < 0.05f;   // only between slots while it slides; then retry later
+}
+} // namespace
+
+// mx, my: the click in 1280x720 picture coordinates
+void menuClick(bool right, float mx, float my) {
+    if (right) { std::lock_guard lk(g_mutex); g_steps.push_back({0, 0, kB}); return; }
+    float x, y;
+    if (!highlight(x, y)) { log(Log::Info, "inventory click: no inventory highlight found (x %.1f y %.1f)", rdf(kHighlight), rdf(kHighlight + 4)); return; }
+    UserSettings s = settingsGet();
+    if (!s.mouse.invCalibrated) {
+        s.mouse.invCalibrated = true;
+        s.mouse.invCalX = mx - x;
+        s.mouse.invCalY = my - y;
+        settingsSet(s);
+        log(Log::Info, "inventory click: calibrated (layout origin at %.1f, %.1f on screen); clicks select slots from now on", s.mouse.invCalX, s.mouse.invCalY);
+        return;
+    }
+    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;   // click in layout coordinates
+    int curCol = int(std::lround((x - kX0) / kSlot));
+    int tgtCol = int(std::lround((tx - kX0) / kSlot));
+    if (tgtCol < 0) tgtCol = 0;
+    if (tgtCol >= kColumns) tgtCol = kColumns - 1;
+    int dCol = tgtCol - curCol;
+    int dRow = int(std::lround((ty - y) / kSlot));   // y grows downward
+    std::lock_guard lk(g_mutex);
+    g_steps.clear();
+    for (int i = 0; i < std::abs(dCol); i++) g_steps.push_back({dCol > 0 ? 1.0f : -1.0f, 0, 0});
+    for (int i = 0; i < std::abs(dRow); i++) g_steps.push_back({0, dRow > 0 ? -1.0f : 1.0f, 0});   // stick up = row up
+    g_steps.push_back({0, 0, kA});
+    log(Log::Info, "inventory click: slot moves %+d columns, %+d rows, then A", dCol, dRow);
+}
+
+// called for every pad sample: applies the queued flicks (60 ms held, 60 ms released each)
+void menuClickApply(PadState& p) {
+    std::lock_guard lk(g_mutex);
+    if (g_steps.empty()) return;
+    auto now = std::chrono::steady_clock::now();
+    if (g_stepStart.time_since_epoch().count() == 0) { g_stepStart = now; g_stepDown = true; }
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - g_stepStart).count();
+    if (g_stepDown && ms >= 60) { g_stepDown = false; g_stepStart = now; ms = 0; }
+    else if (!g_stepDown && ms >= 60) {
+        g_steps.pop_front();
+        g_stepStart = g_steps.empty() ? std::chrono::steady_clock::time_point{} : now;
+        g_stepDown = !g_steps.empty();
+        if (g_steps.empty()) return;
+    }
+    if (g_stepDown) {
+        const Step& s = g_steps.front();
+        if (s.lx != 0) p.lx = s.lx;
+        if (s.ly != 0) p.ly = s.ly;
+        p.buttons |= s.buttons;
+    }
+}
+
+} // namespace cafe

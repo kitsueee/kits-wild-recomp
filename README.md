@@ -158,7 +158,7 @@ Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved
 | Choose rune, whistle (D-pad up / down) | 1 / 4, or arrow keys |
 | Crouch (left stick click) | Left Ctrl, C |
 | Right stick click | V |
-| Touch pointer (hold): shows the cursor; left click touches the GamePad screen there | Left Alt |
+| Pointer (hold): shows the cursor. In the inventory, left click a slot to select it, right click to go back. The first click calibrates: put it on the highlighted slot. | Left Alt |
 
 Input is ignored while the game window isn't focused.
 

@@ -66,6 +66,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/game_paths.cpp
   runtime/src/controls.cpp
   runtime/src/menu_probe.cpp
+  runtime/src/menu_click.cpp
   runtime/src/h264_glue.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp

@@ -105,7 +105,12 @@ std::string serialize(const UserSettings& s) {
          "; Sensitivity: degrees per mouse count = 0.022 x sensitivity\n"
          "sensitivity = " << fmtf(s.mouse.sensitivity) << "\n"
          "invert_x = " << b(s.mouse.invertX) << "\n"
-         "invert_y = " << b(s.mouse.invertY) << "\n\n";
+         "invert_y = " << b(s.mouse.invertY) << "\n"
+         "; Inventory point-and-click calibration (set by the first Left Alt + click on the highlighted slot; set\n"
+         "; inventory_calibrated = false to redo it)\n"
+         "inventory_calibrated = " << b(s.mouse.invCalibrated) << "\n"
+         "inventory_cal_x = " << s.mouse.invCalX << "\n"
+         "inventory_cal_y = " << s.mouse.invCalY << "\n\n";
     o << "[game]\n"
          "; Your own dump of the game (base game, update v208, optional DLC). Any folders work: they don't have to\n"
          "; be inside an emulator. Leave empty to be asked on start. Command-line folders override these.\n"
@@ -242,6 +247,9 @@ void parse(const std::string& text, UserSettings& out) {
     s.mouse.sensitivity = getf("mouse.sensitivity", 2.0f, 0.01f, 50.0f);
     s.mouse.invertX = getb("mouse.invert_x", false);
     s.mouse.invertY = getb("mouse.invert_y", false);
+    s.mouse.invCalibrated = getb("mouse.inventory_calibrated", false);
+    s.mouse.invCalX = getf("mouse.inventory_cal_x", 0.0f, -4000.0f, 4000.0f);
+    s.mouse.invCalY = getf("mouse.inventory_cal_y", 0.0f, -4000.0f, 4000.0f);
     s.mods = mods;
     out = s;
 }
