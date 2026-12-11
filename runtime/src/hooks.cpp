@@ -339,7 +339,19 @@ std::atomic<uint32_t> g_photoGen{0};
 std::mutex g_photoMutex;
 PhotoInput g_photoIn;
 }
-std::atomic<uint64_t> g_photoCamCalls{0};   // calls of the camera hook (none: the game code predates the photo mode hooks)
+std::atomic<uint64_t> g_photoCamCalls{0};
+// world freeze (set on the game thread in photoFramework, undone from either thread)
+std::atomic<uint32_t> g_frozenFw{0};      // framework object whose FPS++ speed field we set; 0 = not frozen
+std::atomic<uint32_t> g_frozenSavedBits{0};
+std::atomic<uint64_t> g_gameFrames{0};    // game frames seen (031FA880)
+uint64_t g_framesSeen = 0;
+std::chrono::steady_clock::time_point g_framesAt{};
+void photoUnfreeze() {
+    const uint32_t fw = g_frozenFw.exchange(0);
+    if (!fw) return;
+    const uint32_t v = g_frozenSavedBits.load();
+    memcpy(g_base + fw + 0xD0, &v, 4);   // stored big-endian already
+}   // calls of the camera hook (none: the game code predates the photo mode hooks)
 std::chrono::steady_clock::time_point g_photoOnAt{};
 uint64_t g_photoCallsAtOn = 0;
 void photoModeToggle() {
@@ -348,6 +360,9 @@ void photoModeToggle() {
     g_photoOnAt = std::chrono::steady_clock::now();
     g_photoCallsAtOn = g_photoCamCalls.load();
     g_photoOn = on;
+    if (!on) photoUnfreeze();   // straight away, even if the game isn't running frames
+    g_framesSeen = g_gameFrames.load();
+    g_framesAt = std::chrono::steady_clock::now();
     log(Log::Info, "photo mode %s", on ? "on" : "off");
 }
 bool photoModeOn() { return g_photoOn.load(std::memory_order_relaxed); }
@@ -360,11 +375,21 @@ void photoModeSetInput(const PhotoInput& in) {
         g_photoGen++;
         log(Log::Warn, "photo mode needs the game code generated again with the current hooks.txt (the camera hook isn't in it); switched off");
     }
+    // watchdog: if the game stops producing frames while frozen, undo the freeze and leave photo mode
+    const auto now = std::chrono::steady_clock::now();
+    if (const uint64_t f = g_gameFrames.load(); f != g_framesSeen) { g_framesSeen = f; g_framesAt = now; }
+    else if (g_photoOn.load() && g_frozenFw.load() && now - g_framesAt > std::chrono::milliseconds(2000)) {
+        photoUnfreeze();
+        g_photoOn = false;
+        g_photoGen++;
+        log(Log::Warn, "photo mode: the game stopped running frames while frozen; unfroze it and left photo mode");
+    }
 }
 }
 
 namespace {
-constexpr float kPhotoFrozenFps = 1.0e6f;    // FPS++ fixed frame rate while frozen
+constexpr float kPhotoFrozenFps = 3000.0f;    // FPS++ fixed frame rate while frozen: the world runs at 1% speed (a frame
+                                              // time near zero hung the game during combat)
 constexpr float kPhotoMaxDistance = 150.0f;  // metres from where the camera started (the world is only loaded near Link)
 std::atomic<float> g_eyeX{0}, g_eyeY{0}, g_eyeZ{0};   // the orbit camera's eye this frame (02C07C84)
 std::atomic<bool> g_eyeValid{false};
@@ -378,20 +403,18 @@ struct PhotoCam {
     std::chrono::steady_clock::time_point last{};
     bool loggedMiss = false;
 } g_photo;
-bool g_frozen = false;
-uint32_t g_frozenFw = 0;
-float g_frozenSaved = 0;
-
 void photoFramework(uint8_t* base, uint32_t fw) {
+    cafe::g_gameFrames.fetch_add(1, std::memory_order_relaxed);
     const bool want = cafe::photoModeOn() && cafe::fpsPatchActive();
-    if (want && !g_frozen) {
-        g_frozenFw = fw;
-        g_frozenSaved = rdf(base, fw + 0xD0);
-        g_frozen = true;
-    }
-    if (g_frozen && fw == g_frozenFw) {
-        if (want) wrf(base, fw + 0xD0, kPhotoFrozenFps);
-        else { wrf(base, fw + 0xD0, g_frozenSaved); g_frozen = false; }
+    if (want) {
+        if (!cafe::g_frozenFw.load()) {
+            uint32_t v; memcpy(&v, base + fw + 0xD0, 4);
+            cafe::g_frozenSavedBits = v;
+            cafe::g_frozenFw = fw;
+        }
+        if (cafe::g_frozenFw.load() == fw) wrf(base, fw + 0xD0, kPhotoFrozenFps);
+    } else if (cafe::g_frozenFw.load() == fw) {
+        cafe::photoUnfreeze();
     }
 }
 
