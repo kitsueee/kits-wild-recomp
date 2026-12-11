@@ -214,7 +214,6 @@ enum : uint32_t {
 std::mutex g_padMutex;
 cafe::PadState g_pad;
 
-float deadzone(float v) { return std::fabs(v) < 0.15f ? 0.0f : std::clamp(v, -1.0f, 1.0f); }
 
 void samplePad() {
     cafe::PadState p;
@@ -334,12 +333,30 @@ void samplePad() {
         }
         memcpy(s_prev, now, sizeof now);
     }
-    // first controller with a gamepad mapping (Xbox, PlayStation, Switch Pro, ...), by button label
+    // first controller with a gamepad mapping (Xbox, PlayStation, Switch Pro, ...)
+    static cafe::ControllerSettings s_pad;
+    static auto s_padAt = std::chrono::steady_clock::time_point{};
+    if (auto now = std::chrono::steady_clock::now(); now - s_padAt > std::chrono::milliseconds(500)) {
+        s_padAt = now;
+        s_pad = cafe::settingsGet().controller;
+    }
+    // round dead zone, rescaled so the stick still reaches 1.0, and anything past "outer" counts as all the way
+    auto stick = [&](float x, float y, float& ox, float& oy) {
+        const float m = std::sqrt(x * x + y * y);
+        const float dz = s_pad.deadzone, out = std::max(s_pad.outer, dz + 0.05f);
+        if (m <= dz) { ox = oy = 0.0f; return; }
+        const float scaled = std::min(1.0f, (m - dz) / (out - dz));
+        ox = std::clamp(x / m * scaled, -1.0f, 1.0f);
+        oy = std::clamp(y / m * scaled, -1.0f, 1.0f);
+    };
     for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) {
         GLFWgamepadstate gs;
         if (!glfwJoystickIsGamepad(j) || !glfwGetGamepadState(j, &gs)) continue;
+        // GLFW names face buttons by position (Xbox layout: A bottom, B right, X left, Y top)
+        const bool pos = s_pad.byPosition;
         struct { int b; uint32_t bit; } btn[] = {
-            {GLFW_GAMEPAD_BUTTON_A, VPAD_A}, {GLFW_GAMEPAD_BUTTON_B, VPAD_B}, {GLFW_GAMEPAD_BUTTON_X, VPAD_X}, {GLFW_GAMEPAD_BUTTON_Y, VPAD_Y},
+            {GLFW_GAMEPAD_BUTTON_A, pos ? VPAD_B : VPAD_A}, {GLFW_GAMEPAD_BUTTON_B, pos ? VPAD_A : VPAD_B},
+            {GLFW_GAMEPAD_BUTTON_X, pos ? VPAD_Y : VPAD_X}, {GLFW_GAMEPAD_BUTTON_Y, pos ? VPAD_X : VPAD_Y},
             {GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, VPAD_L}, {GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, VPAD_R},
             {GLFW_GAMEPAD_BUTTON_BACK, VPAD_MINUS}, {GLFW_GAMEPAD_BUTTON_START, VPAD_PLUS},
             {GLFW_GAMEPAD_BUTTON_LEFT_THUMB, VPAD_STICK_L}, {GLFW_GAMEPAD_BUTTON_RIGHT_THUMB, VPAD_STICK_R},
@@ -347,13 +364,27 @@ void samplePad() {
             {GLFW_GAMEPAD_BUTTON_DPAD_LEFT, VPAD_LEFT}, {GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, VPAD_RIGHT},
         };
         for (auto& b : btn) if (gs.buttons[b.b] == GLFW_PRESS) p.buttons |= b.bit;
-        if (gs.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f) p.buttons |= VPAD_ZL;
-        if (gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f) p.buttons |= VPAD_ZR;
+        if (gs.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.0f) p.buttons |= VPAD_ZL;    // triggers rest at -1
+        if (gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.0f) p.buttons |= VPAD_ZR;
+        float lx, ly, rx, ry;
+        stick(gs.axes[GLFW_GAMEPAD_AXIS_LEFT_X], -gs.axes[GLFW_GAMEPAD_AXIS_LEFT_Y], lx, ly);   // GLFW: down is +, Wii U: up is +
+        stick(gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_X], -gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y], rx, ry);
         auto pick = [](float kb, float pad) { return kb != 0.0f ? kb : pad; };
-        p.lx = pick(p.lx, deadzone(gs.axes[GLFW_GAMEPAD_AXIS_LEFT_X]));
-        p.ly = pick(p.ly, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]));   // GLFW: down is +, Wii U: up is +
-        p.rx = pick(p.rx, deadzone(gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_X]));
-        p.ry = pick(p.ry, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]));
+        p.lx = pick(p.lx, lx); p.ly = pick(p.ly, ly);
+        p.rx = pick(p.rx, rx); p.ry = pick(p.ry, ry);
+        // run.log: the biggest raw stick values seen, every few seconds while a stick is moving
+        static float s_maxL = 0, s_maxR = 0;
+        static auto s_logAt = std::chrono::steady_clock::now();
+        const float mL = std::hypot(gs.axes[GLFW_GAMEPAD_AXIS_LEFT_X], gs.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
+        const float mR = std::hypot(gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_X], gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
+        s_maxL = std::max(s_maxL, mL); s_maxR = std::max(s_maxR, mR);
+        if (auto now = std::chrono::steady_clock::now(); now - s_logAt > std::chrono::seconds(5)) {
+            s_logAt = now;
+            if (s_maxL > 0.3f || s_maxR > 0.3f)
+                cafe::log(cafe::Log::Info, "controller \"%s\": furthest stick push in the last 5 s: left %.2f, right %.2f (1.00 = all the way)",
+                          glfwGetGamepadName(j), s_maxL, s_maxR);
+            s_maxL = s_maxR = 0;
+        }
         break;
     }
     {   // photo mode: the move/camera/jump/crouch/run inputs fly the free camera; the game gets no input meanwhile

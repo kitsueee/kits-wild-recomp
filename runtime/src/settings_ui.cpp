@@ -86,6 +86,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            ca.gamma == cb.gamma && ca.warmth == cb.warmth && ca.red == cb.red && ca.green == cb.green && ca.blue == cb.blue &&
            a.graphics.resolution == b.graphics.resolution && a.graphics.fastPipelines == b.graphics.fastPipelines && a.graphics.waitForShaders == b.graphics.waitForShaders &&
            a.graphics.shaderPopups == b.graphics.shaderPopups && a.graphics.directMemory == b.graphics.directMemory &&
+           a.controller.byPosition == b.controller.byPosition && a.controller.deadzone == b.controller.deadzone && a.controller.outer == b.controller.outer &&
            a.mouse.enabled == b.mouse.enabled && a.mouse.sensitivity == b.mouse.sensitivity &&
            a.mouse.invertX == b.mouse.invertX && a.mouse.invertY == b.mouse.invertY &&
            a.mouse.invCalibrated == b.mouse.invCalibrated && a.mouse.menuPointer == b.mouse.menuPointer && a.mouse.sysCalibrated == b.mouse.sysCalibrated && a.mouse.sysOriginY == b.mouse.sysOriginY && a.mouse.sysSpacing == b.mouse.sysSpacing && a.mouse.invCalX == b.mouse.invCalX && a.mouse.invCalY == b.mouse.invCalY &&
@@ -564,8 +565,18 @@ void pageAudio(UserSettings& n, const UserSettings& atStart) {
 }
 
 void pageControls(UserSettings& n) {
-    pageHeader("Controls", "Keyboard and mouse buttons can be rebound. Controllers use their usual layout by button label.");
+    pageHeader("Controls", "Keyboard and mouse buttons can be rebound below. Controllers use the Wii U GamePad layout.");
     if (n.binds.size() != size_t(cafe::kPadActionCount)) n.binds = cafe::defaultBindings();
+    rowBegin("Controller buttons by position", "On: the bottom face button is B, right is A, left is Y, top is X, like the Wii U GamePad and Cemu. Off: by the letters printed on the controller.");
+    toggle("cbp", &n.controller.byPosition);
+    rowEnd();
+    rowBegin("Stick dead zone", "How far a stick moves before it counts. Raise it if Link or the camera drifts.");
+    ImGui::SliderFloat("##cdz", &n.controller.deadzone, 0.0f, 0.5f, "%.2f");
+    rowEnd();
+    rowBegin("Stick full range", "How far a stick has to go to count as pushed all the way. Lower it if running or turning feels slow.");
+    ImGui::SliderFloat("##cout", &n.controller.outer, 0.55f, 1.0f, "%.2f");
+    rowEnd();
+    ImGui::Dummy(ImVec2(0, 6 * g_scale));
     static int s_capturing = -1;   // action waiting for a key
     if (s_capturing >= 0) {
         int code = cafe::bindCaptureTake();

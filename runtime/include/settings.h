@@ -82,6 +82,12 @@ struct GameSettings {
     std::string importSave;   // save folder to copy into ./save on the next start (then cleared)
 };
 
+struct ControllerSettings {
+    bool  byPosition = true;      // face buttons by position like the Wii U (and Cemu): bottom = B, right = A, left = Y, top = X
+    float deadzone = 0.15f;       // stick dead zone in the middle (0..0.5)
+    float outer = 0.90f;          // stick pushed this far already counts as all the way (sticks often stop short of 1.0)
+};
+
 struct UserSettings {
     GameSettings game;
     DisplaySettings display;
@@ -90,6 +96,7 @@ struct UserSettings {
     OverlaySettings overlay;
     AudioSettings audio;
     MouseSettings mouse;
+    ControllerSettings controller;
     std::vector<ModEntry> mods;   // load order, first = highest priority (its files win)
     std::vector<std::vector<int>> binds;   // keyboard/mouse inputs per PadAction (controls.h); empty = defaults
 };

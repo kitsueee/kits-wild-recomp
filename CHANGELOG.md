@@ -5,6 +5,7 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Added
+- **Controllers:** face buttons now go by position like the Wii U GamePad and Cemu (bottom = B, right = A, left = Y, top = X; switchable in F1 > Controls). Sticks use a round dead zone that's rescaled, and a stick pushed 90% of the way counts as all the way, so walking, running and turning reach full speed. Dead zone and full range are adjustable. `run.log` notes how far the sticks actually go.
 - **One-step setup on Windows:** double-click `setup.bat`. It finds Visual Studio with Clang, asks for your own game dump with folder pickers (linked into `game\`), asks about FPS++, builds everything and starts the game. `play.bat` starts it afterwards; saves, settings and logs go in `play\`.
 - **Screenshot key** (F12, rebindable): saves a PNG to `screenshots\`.
 - **Photo mode** (P, rebindable, first version): a free camera flown with the move keys and the mouse, up to 150 m from where it starts; with FPS++ the world freezes while it's on. Needs the game code generated again (new hooks in `hooks.txt`).

@@ -126,6 +126,13 @@ std::string serialize(const UserSettings& s) {
          "; Set to a save folder (e.g. Cemu's mlc01/usr/save/00050000/101c9400) to copy it into ./save on the next\n"
          "; start. Current saves are moved to save_backup_<date>_<time> first. Cleared after importing.\n"
          "import_save = " << s.game.importSave << "\n\n";
+    o << "[controller]\n"
+         "; Face buttons by position like the Wii U GamePad (bottom = B, right = A, left = Y, top = X), as in Cemu.\n"
+         "; false = by the letters printed on the controller.\n"
+         "buttons_by_position = " << b(s.controller.byPosition) << "\n"
+         "; Stick dead zone in the middle, and how far a stick has to go to count as all the way (0..1)\n"
+         "deadzone = " << fmtf(s.controller.deadzone) << "\n"
+         "outer = " << fmtf(s.controller.outer) << "\n\n";
     o << "[controls]\n"
          "; Keyboard and mouse bindings: <action> = <input>, <input>. Inputs are key names (E, Space, Left Shift, Tab,\n"
          "; F1..F12, Up, Keypad 0, ...) or Mouse Left / Mouse Right / Mouse Middle / Mouse 4 / Mouse 5.\n"
@@ -249,6 +256,9 @@ void parse(const std::string& text, UserSettings& out) {
     s.audio.mute = getb("audio.mute", false);
     s.audio.muteInBackground = getb("audio.mute_in_background", true);
     s.audio.channels = geti("audio.channels", 0, 0, 2);
+    s.controller.byPosition = getb("controller.buttons_by_position", true);
+    s.controller.deadzone = getf("controller.deadzone", 0.15f, 0.0f, 0.5f);
+    s.controller.outer = getf("controller.outer", 0.90f, 0.55f, 1.0f);
     s.mouse.enabled = getb("mouse.enabled", false);
     s.mouse.sensitivity = getf("mouse.sensitivity", 2.0f, 0.01f, 50.0f);
     s.mouse.invertX = getb("mouse.invert_x", false);

@@ -17,7 +17,7 @@ Current state: the game boots straight to the title screen and runs in a Vulkan 
 What works today:
 - **Graphics:** Cemu's renderer on Vulkan, internal resolution up to 4K, fast pipeline compiling, colour adjustments, optional FPS/draw-call overlay.
 - **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
-- **Input:** controllers (by button label), rebindable keyboard and mouse buttons, and 1:1 mouse look in both directions.
+- **Input:** controllers (Wii U button layout by position, adjustable sticks), rebindable keyboard and mouse buttons, and 1:1 mouse look in both directions.
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
 - **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
