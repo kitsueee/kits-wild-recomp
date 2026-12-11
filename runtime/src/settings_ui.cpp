@@ -88,7 +88,7 @@ bool sameSettings(const UserSettings& a, const UserSettings& b) {
            a.graphics.shaderPopups == b.graphics.shaderPopups && a.graphics.directMemory == b.graphics.directMemory &&
            a.mouse.enabled == b.mouse.enabled && a.mouse.sensitivity == b.mouse.sensitivity &&
            a.mouse.invertX == b.mouse.invertX && a.mouse.invertY == b.mouse.invertY &&
-           a.mouse.invCalibrated == b.mouse.invCalibrated && a.mouse.invCalX == b.mouse.invCalX && a.mouse.invCalY == b.mouse.invCalY &&
+           a.mouse.invCalibrated == b.mouse.invCalibrated && a.mouse.menuPointer == b.mouse.menuPointer && a.mouse.invCalX == b.mouse.invCalX && a.mouse.invCalY == b.mouse.invCalY &&
            a.audio.volume == b.audio.volume && a.audio.mute == b.audio.mute &&
            a.audio.muteInBackground == b.audio.muteInBackground && a.audio.channels == b.audio.channels &&
            a.overlay.position == b.overlay.position && a.overlay.fps == b.overlay.fps &&
@@ -516,6 +516,9 @@ void pageMouse(UserSettings& n) {
     rowBegin("Invert left/right", nullptr); toggle("ix", &n.mouse.invertX); rowEnd();
     rowBegin("Invert up/down", nullptr);
     toggle("iy", &n.mouse.invertY);
+    rowEnd();
+    rowBegin("Cursor in the inventory", "Shows the mouse in the inventory: the highlight follows it, left click uses an item, right click goes back. Outside menus, hold Left Alt for the cursor.");
+    toggle("mp", &n.mouse.menuPointer);
     rowEnd();
     ImGui::EndDisabled();
 }

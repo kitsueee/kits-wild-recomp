@@ -106,6 +106,8 @@ std::string serialize(const UserSettings& s) {
          "sensitivity = " << fmtf(s.mouse.sensitivity) << "\n"
          "invert_x = " << b(s.mouse.invertX) << "\n"
          "invert_y = " << b(s.mouse.invertY) << "\n"
+         "; Show the mouse cursor by itself while the inventory is open\n"
+         "menu_pointer = " << b(s.mouse.menuPointer) << "\n"
          "; Inventory point-and-click calibration (set by the first Left Alt + click on the highlighted slot; set\n"
          "; inventory_grid_set = false to redo it)\n"
          "inventory_grid_set = " << b(s.mouse.invCalibrated) << "\n"
@@ -247,6 +249,7 @@ void parse(const std::string& text, UserSettings& out) {
     s.mouse.sensitivity = getf("mouse.sensitivity", 2.0f, 0.01f, 50.0f);
     s.mouse.invertX = getb("mouse.invert_x", false);
     s.mouse.invertY = getb("mouse.invert_y", false);
+    s.mouse.menuPointer = getb("mouse.menu_pointer", true);
     s.mouse.invCalibrated = getb("mouse.inventory_grid_set", false);
     s.mouse.invCalX = getf("mouse.inventory_grid_x", 0.0f, -4000.0f, 4000.0f);
     s.mouse.invCalY = getf("mouse.inventory_grid_y", 0.0f, -4000.0f, 4000.0f);

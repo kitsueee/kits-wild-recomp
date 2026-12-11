@@ -207,6 +207,49 @@ void menuProbeStep() {
     }
 }
 
+// System tab list probe (CAFE_STICK_PROBE=syslist): F7 on the first, second and third option of the System tab.
+void systemListProbeStep() {
+    static std::vector<uint8_t> snap[3];
+    static int step = 0;
+    if (step >= 3) step = 0;
+    snapshot(snap[step]);
+    log(Log::Info, "system list: snapshot %d taken", step + 1);
+    if (++step < 3) return;
+    const size_t n = kEnd - kStart;
+    auto fl = [](const uint8_t* p) { uint32_t u = be<uint32_t>(p); float f; memcpy(&f, &u, 4); return f; };
+    std::vector<uint32_t> ys;
+    for (size_t o = 4; o + 4 <= n; o += 4) {
+        float a = fl(&snap[0][o]), b = fl(&snap[1][o]), c = fl(&snap[2][o]);
+        float xa = fl(&snap[0][o - 4]), xc = fl(&snap[2][o - 4]);
+        float s1 = b - a, s2 = c - b;
+        if (!(std::fabs(a) < 2000.0f) || std::fabs(s1) < 15.0f || std::fabs(s1) > 300.0f || std::fabs(s1 - s2) > 0.5f) continue;
+        if (std::fabs(xa - xc) > 0.5f || !(std::fabs(xa) < 2000.0f)) continue;
+        if (ys.size() < 30) {
+            log(Log::Info, "system list: y at %08X  %.1f %.1f %.1f  (x %.1f)", uint32_t(kStart + o), a, b, c, xa);
+            ys.push_back(uint32_t(kStart + o));
+        }
+    }
+    for (auto& v : snap) { v.clear(); v.shrink_to_fit(); }
+    log(Log::Info, "system list: %zu candidates; move up and down the options for 8 s", ys.size());
+    std::thread([ys] {
+        using namespace std::chrono_literals;
+        auto rf = [](uint32_t a) { uint32_t u = be<uint32_t>(gptr(a)); float f; memcpy(&f, &u, 4); return f; };
+        std::vector<float> last(ys.size(), NAN);
+        for (int t = 0; t < 40; t++) {
+            std::string line;
+            bool changed = false;
+            for (size_t k = 0; k < ys.size() && k < 12; k++) {
+                float v = rf(ys[k]);
+                if (v != last[k]) changed = true;
+                last[k] = v;
+                char b[24]; snprintf(b, sizeof b, " %.0f", v); line += b;
+            }
+            if (changed) log(Log::Info, "system live %4.1fs:%s", t * 0.2, line.c_str());
+            std::this_thread::sleep_for(200ms);
+        }
+    }).detach();
+}
+
 // Highlight writer probe (CAFE_STICK_PROBE=invwatch, F7 once with the inventory open): the last two runs had the
 // highlight x/y at 435797B0/435797B4 (x -521..-129 in steps of 98, y 44, 142, ...). Check that, then watch it for
 // 10 s while the cursor moves to name the code that moves the highlight.

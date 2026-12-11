@@ -246,7 +246,14 @@ void samplePad() {
     // touch pointer: while held the cursor is shown and a left click touches the GamePad screen at that spot
     // (the picture area, with the black bars left out); mouse buttons don't press game buttons meanwhile
     {
-        const bool pointer = held(PA::Pointer);
+        // the pointer key, or the inventory being open (Settings > Mouse: cursor in menus)
+        static bool s_menuPointer = true;
+        static auto s_menuAt = std::chrono::steady_clock::time_point{};
+        if (auto now = std::chrono::steady_clock::now(); now - s_menuAt > std::chrono::milliseconds(500)) {
+            s_menuAt = now;
+            s_menuPointer = cafe::settingsGet().mouse.menuPointer;
+        }
+        const bool pointer = held(PA::Pointer) || (s_menuPointer && cafe::menuIsOpen());
         g_pointerHeld = pointer;
         if (false && pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {   // touches: unused for now
             double cx, cy;

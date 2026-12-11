@@ -52,6 +52,7 @@ struct MouseSettings {
     bool  invertY = false;
     // inventory point-and-click: where the menu's layout origin sits in 1280x720 screen space (set by the first
     // Alt+click in the inventory, on the highlighted slot)
+    bool  menuPointer = true;   // show the cursor in the inventory without holding the pointer key
     bool  invCalibrated = false;
     float invCalX = 0.0f, invCalY = 0.0f;
 };

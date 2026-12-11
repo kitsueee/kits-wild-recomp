@@ -72,7 +72,7 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
         g_steps.push_back({0, 0, kA});
         return;
     }
-    if (!ok || !hasPos || !g_steps.empty()) return;
+    if (!ok || !hasPos || !g_steps.empty() || menuState() > 1) return;   // other menu screens: no grid
     const UserSettings s = settingsGet();
     if (!s.mouse.invCalibrated) return;
     const float tx = mx - s.mouse.invCalX, ty = s.mouse.invCalY - my;   // mouse in layout coordinates
@@ -109,5 +109,16 @@ void menuClickApply(PadState& p) {
         p.buttons |= s.buttons;
     }
 }
+
+// The pause menu's open flag: a word in the game's static data (so its address never changes), 0 while playing and
+// 1 with the inventory open (found with CAFE_STICK_PROBE=menu).
+uint32_t menuState() {
+    uint32_t v; memcpy(&v, gptr(0x1046F57C), 4);
+    v = __builtin_bswap32(v);
+    static uint32_t s_last = 0xFFFFFFFF;
+    if (v != s_last) { log(Log::Info, "menu state %u", v); s_last = v; }   // to learn the values of other screens
+    return v;
+}
+bool menuIsOpen() { return menuState() != 0; }
 
 } // namespace cafe

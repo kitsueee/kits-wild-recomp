@@ -112,6 +112,8 @@ PadState inputGetPad();
 // inventory point-and-click (menu_click.cpp): a click in 1280x720 picture coordinates, and the queued moves
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick);
 void menuClickApply(PadState& p);
+bool menuIsOpen();   // pause menu / inventory open (game flag)
+uint32_t menuState(); // the flag's value: 0 playing, 1 inventory, other screens to be learned
 // F9: capture the next frame's draws to capture/capture_NNN.txt (gpu_capture.cpp)
 void gpuCaptureRequest();
 void windowDestroy();
@@ -126,7 +128,8 @@ bool resolveGameFolders(std::vector<std::string>& dirs);
 void inventorySlotProbeStep();
 void inventorySlotTestStep();
 void inventoryHighlightWatch();
-void menuProbeStep();   // menu_probe.cpp (CAFE_STICK_PROBE=invslot, F7)
+void menuProbeStep();
+void systemListProbeStep();   // menu_probe.cpp (CAFE_STICK_PROBE=invslot, F7)
 bool importSave(const std::string& from);   // copies a save folder into ./save (backs up the current one)
 std::string pickSaveFolder();               // Windows folder picker; empty elsewhere or when cancelled
 void setCurrentGuestContext(PPCContext* ctx);
