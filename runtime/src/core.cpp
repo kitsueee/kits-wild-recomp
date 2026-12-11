@@ -376,6 +376,7 @@ static void reportFault(const void* hostAddr) {
     } else {
         log(Log::Error, "no guest context on this thread (crash outside game code)");
     }
+    cafe::fsLogRecentOpens();
     dumpImportStats();
 }
 #ifdef _WIN32

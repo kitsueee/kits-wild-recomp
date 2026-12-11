@@ -3,6 +3,7 @@
 // /vol/aoc.../...   -> DLC content
 // /vol/save/...     -> ./save/ next to the working directory
 #include "runtime.h"
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -59,6 +60,21 @@ static bool resolve(std::string path, std::string& host, bool forWrite) {
     return false;
 }
 bool fsResolve(const std::string& p, std::string& h) { return resolve(p, h, false); }
+
+// The last files the game opened (for crash reports): guest path -> host file it came from.
+static std::mutex g_recentMutex;
+static std::string g_recent[16];
+static unsigned g_recentNext = 0;
+static void fsNoteOpen(const std::string& guest, const std::string& host) {
+    std::lock_guard lk(g_recentMutex);
+    g_recent[g_recentNext++ % 16] = guest + "  <-  " + host;
+}
+void fsLogRecentOpens() {
+    std::lock_guard lk(g_recentMutex);
+    const unsigned n = std::min(g_recentNext, 16u);
+    log(Log::Error, "last %u files opened (oldest first):", n);
+    for (unsigned i = 0; i < n; i++) log(Log::Error, "  %s", g_recent[(g_recentNext - n + i) % 16].c_str());
+}
 // Mods: each enabled mod's content/ and aoc/ folders are layered over the game files (highest priority first).
 void fsAddModRoots(const std::vector<std::string>& contentHighToLow, const std::vector<std::string>& aocHighToLow) {
     g_contentRoots.insert(g_contentRoots.begin(), contentHighToLow.begin(), contentHighToLow.end());
@@ -123,6 +139,7 @@ HLE_FUNC(coreinit, FSOpenFile) {
     std::string m = mode; if (m.find('b') == std::string::npos) m += 'b';
     std::FILE* f = std::fopen(host.c_str(), m.c_str());
     if (!f) RET(fail(write ? FS_ACCESS : FS_NOT_FOUND));
+    fsNoteOpen(path, host);
     std::lock_guard<std::mutex> lk(g_fsMutex);
     uint32_t h = g_nextHandle++;
     g_files[h] = {f, path};
