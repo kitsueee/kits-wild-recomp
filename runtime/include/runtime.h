@@ -120,6 +120,7 @@ void waitProfileAdd(const char* kind, uint32_t thread, uint32_t lr, uint64_t ns)
 std::string waitProfileTake(double seconds);
 // game folders (base, update[, dlc]): from the command line, settings.ini [game] or a folder picker
 bool resolveGameFolders(std::vector<std::string>& dirs);
+void inventorySlotProbeStep();   // menu_probe.cpp (CAFE_STICK_PROBE=invslot, F7)
 bool importSave(const std::string& from);   // copies a save folder into ./save (backs up the current one)
 std::string pickSaveFolder();               // Windows folder picker; empty elsewhere or when cancelled
 void setCurrentGuestContext(PPCContext* ctx);
