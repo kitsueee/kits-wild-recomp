@@ -16,3 +16,5 @@
 030BF280
 # photo mode: once per frame in the game framework (r3 = framework; FPS++ reads a fixed speed from +0xD0)
 031FA880
+# mod investigation: array lookup in map loading (r3 = list, r4 = index)
+0314DB28

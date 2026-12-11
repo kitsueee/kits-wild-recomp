@@ -498,8 +498,39 @@ void photoCamera(uint8_t* base, uint32_t cam) {
 }
 std::atomic<uint32_t> g_pitchCtl{0};
 
+namespace {
+// a guest C string for the log, if the address looks like one
+std::string guestStr(uint8_t* base, uint32_t a) {
+    if (a < 0x01000000u || a > 0x4FFFFF00u) return "-";
+    std::string s;
+    for (int i = 0; i < 80; i++) {
+        const char c = char(base[a + i]);
+        if (!c) break;
+        if (c < 32 || c > 126) return "-";
+        s += c;
+    }
+    return s.empty() ? std::string("-") : s;
+}
+}
+
 bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
     using namespace cafe;
+    // Array lookup used while loading map data (0314EB4C..0314EB58): with the BotW Randomizer the array the
+    // game looks the entry up in comes back missing in our version (not in Cemu). Log what was being looked up and
+    // return "nothing" instead of crashing, so the investigation can see what fails.
+    if (address == 0x0314DB28 && ctx.r[3] == 0) {
+        static std::atomic<int> s_count{0};
+        const int n = s_count++;
+        if (n < 40 || (n % 1000) == 0) {
+            const uint32_t sp = ctx.r[1];
+            cafe::log(cafe::Log::Warn, "map load: lookup in a missing list (#%d) index %d, caller r25 %u r27 %08X '%s' r28 %08X '%s' r29 %08X '%s' r31 %08X '%s'",
+                      n, int32_t(ctx.r[4]), ctx.r[25], ctx.r[27], guestStr(base, ctx.r[27]).c_str(), ctx.r[28], guestStr(base, ctx.r[28]).c_str(),
+                      ctx.r[29], guestStr(base, ctx.r[29]).c_str(), ctx.r[31], guestStr(base, ctx.r[31]).c_str());
+            (void)sp;
+        }
+        ctx.r[3] = 0;
+        return true;   // skip: the game gets "no entry"
+    }
     if (address == 0x030BF280) { photoCamera(base, ctx.r[3]); return false; }
     if (address == 0x031FA880) { photoFramework(base, ctx.r[3]); return false; }
     if (address == 0x02C07C84) {
