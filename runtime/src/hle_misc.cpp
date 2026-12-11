@@ -410,6 +410,18 @@ HLE_FUNC(vpad, VPADRead) {
     wr32(buf + 0x00, p.buttons);
     wr32(buf + 0x04, p.buttons & ~prev);
     wr32(buf + 0x08, prev & ~p.buttons);
+    // touch screen (+0x52 raw, +0x5A/+0x62 processed copies): x, y, touch, validity (0 = valid, 3 = invalid)
+    {
+        static uint16_t s_tx = 2000, s_ty = 2000;   // games may read x/y after release, so keep the last spot
+        if (p.touch) {
+            s_tx = uint16_t(p.tx * 3883.0f + 92.0f);
+            s_ty = uint16_t(4095.0f - p.ty * 3694.0f - 254.0f);
+        }
+        for (uint32_t o : {0x52u, 0x5Au, 0x62u}) {
+            wr16(buf + o, s_tx); wr16(buf + o + 2, s_ty);
+            wr16(buf + o + 4, p.touch ? 1 : 0); wr16(buf + o + 6, p.touch ? 0 : 3);
+        }
+    }
     wrf32(buf + 0x0C, p.lx); wrf32(buf + 0x10, p.ly);
     // CAFE_STICK_PROBE=1: hold the right stick at a marker value and, after 15 s, list every place in
     // memory that holds it when F7 is pressed (to find where the game keeps camera input)
@@ -455,7 +467,22 @@ HLE_FUNC(vpad, VPADRead) {
     RET(1);
 }
 // VPADGetTPCalibratedPoint(chan, VPADTouchData* out, const VPADTouchData* in)
-HLE_FUNC(vpad, VPADGetTPCalibratedPoint) { memcpy(gptr(ARG(1)), gptr(ARG(2)), 8); }
+// Raw touch values use the GamePad's default calibration (as Cemu does): x = 92 + 3883 * u, y = 4095 - 254 - 3694 * v.
+static void tpRawToScreen(uint32_t out, uint32_t in, int width, int height) {
+    auto r16 = [](uint32_t a) { return uint16_t(gptr(a)[0] << 8 | gptr(a)[1]); };
+    auto w16 = [](uint32_t a, uint16_t v) { gptr(a)[0] = uint8_t(v >> 8); gptr(a)[1] = uint8_t(v); };
+    int x = std::max(int(r16(in)) - 92, 0), y = std::max(4095 - int(r16(in + 2)) - 254, 0);
+    uint16_t touch = r16(in + 4), valid = r16(in + 6);
+    w16(out, uint16_t(double(x) / 3883.0 * width));
+    w16(out + 2, uint16_t(double(y) / 3694.0 * height));
+    w16(out + 4, touch);
+    w16(out + 6, valid);
+}
+HLE_FUNC(vpad, VPADGetTPCalibratedPoint) { tpRawToScreen(ARG(1), ARG(2), 1280, 720); }
+// VPADGetTPCalibratedPointEx(chan, resolution, out, in): 1 = 1280x720, 2 = 854x480
+HLE_FUNC(vpad, VPADGetTPCalibratedPointEx) {
+    if (ARG(1) == 2) tpRawToScreen(ARG(2), ARG(3), 854, 480); else tpRawToScreen(ARG(2), ARG(3), 1280, 720);
+}
 HLE_FUNC(vpad, VPADControlMotor) { RET(0); }
 HLE_FUNC(vpad, VPADStopMotor) {}
 HLE_FUNC(vpad, VPADSetSamplingCallback) { RET(0); }

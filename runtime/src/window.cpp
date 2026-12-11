@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cstring>
 // Main window (GLFW) behind Cemu's WindowSystem interface, which the Vulkan renderer uses
 // for its surface, sizes and a few key states.
@@ -40,9 +41,10 @@ bool g_lookCaptured = false;
 std::atomic<int64_t> g_lookLastTakeMs{0};
 int64_t nowMsW() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+std::atomic<bool> g_pointerHeld{false};   // touch pointer key held: cursor shown, clicks touch the GamePad
 void updateMouseCapture() {
     const auto st = cafe::settingsGet();
-    const bool want = st.mouse.enabled && g_focused.load() && !cafe::settingsUiIsOpen();
+    const bool want = st.mouse.enabled && g_focused.load() && !cafe::settingsUiIsOpen() && !g_pointerHeld.load();
     std::lock_guard lock(g_lookMutex);
     if (want != g_lookCaptured) {
         g_lookCaptured = want;
@@ -238,6 +240,28 @@ void samplePad() {
         {PA::DpadUp, VPAD_UP}, {PA::DpadDown, VPAD_DOWN}, {PA::DpadLeft, VPAD_LEFT}, {PA::DpadRight, VPAD_RIGHT},
         {PA::LeftStickClick, VPAD_STICK_L}, {PA::RightStickClick, VPAD_STICK_R},
     };
+    // touch pointer: while held the cursor is shown and a left click touches the GamePad screen at that spot
+    // (the picture area, with the black bars left out); mouse buttons don't press game buttons meanwhile
+    {
+        const bool pointer = held(PA::Pointer);
+        g_pointerHeld = pointer;
+        if (pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
+            double cx, cy;
+            int ww, wh;
+            glfwGetCursorPos(g_window, &cx, &cy);
+            glfwGetWindowSize(g_window, &ww, &wh);
+            double iw = ww, ih = wh, ix = 0, iy = 0;
+            if (!cafe::settingsGet().display.stretch && ww > 0 && wh > 0) {
+                if (ww * 9 > wh * 16) { iw = wh * 16.0 / 9.0; ix = (ww - iw) / 2; }
+                else { ih = ww * 9.0 / 16.0; iy = (wh - ih) / 2; }
+            }
+            if (iw > 0 && ih > 0) {
+                p.touch = true;
+                p.tx = float(std::clamp((cx - ix) / iw, 0.0, 1.0));
+                p.ty = float(std::clamp((cy - iy) / ih, 0.0, 1.0));
+            }
+        }
+    }
     for (auto& b : buttonActions) if (held(b.a)) p.buttons |= b.bit;
     p.lx = float(held(PA::MoveRight)) - float(held(PA::MoveLeft));
     p.ly = float(held(PA::MoveUp)) - float(held(PA::MoveDown));

@@ -11,6 +11,7 @@ enum class PadAction : int {
     DpadUp, DpadDown, DpadLeft, DpadRight, LeftStickClick, RightStickClick,
     MoveUp, MoveDown, MoveLeft, MoveRight,
     CameraUp, CameraDown, CameraLeft, CameraRight,
+    Pointer,   // hold: show the cursor; left click touches the GamePad touch screen at that spot
     Count
 };
 constexpr int kPadActionCount = int(PadAction::Count);
