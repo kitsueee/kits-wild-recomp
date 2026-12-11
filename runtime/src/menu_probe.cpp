@@ -4,7 +4,10 @@
 // After the 4th press, values that went i, i+1, i+2, i+2+columns are listed (32-, 16- and 8-bit).
 #include "runtime.h"
 #include <cstdint>
+#include <chrono>
 #include <cmath>
+#include <string>
+#include <thread>
 #include <cstring>
 #include <vector>
 
@@ -55,8 +58,8 @@ void inventorySlotProbeStep() {
     log(Log::Info, "inventory slot: %d candidates listed", shown);
     // the highlight's position on screen (floats): x steps evenly right twice then stays (row down keeps the
     // column); y stays for the two right steps, then moves on the row down
+    std::vector<uint32_t> xs, ys, idx;
     {
-        std::vector<uint32_t> xs, ys;
         const size_t n = g_snap[0].size();
         auto fl = [](const uint8_t* p) { uint32_t u = be<uint32_t>(p); float f; memcpy(&f, &u, 4); return f; };
         for (size_t o = 0; o + 4 <= n; o += 4) {
@@ -64,21 +67,68 @@ void inventorySlotProbeStep() {
             if (!(std::fabs(a) < 4000.0f && std::fabs(d) < 4000.0f)) continue;
             float s1 = b - a, s2 = c - b;
             if (std::fabs(s1) > 20.0f && std::fabs(s1) < 400.0f && std::fabs(s1 - s2) < 0.5f && std::fabs(d - c) < 0.5f) {
-                if (xs.size() < 40) { log(Log::Info, "inventory x: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); xs.push_back(uint32_t(kStart + o)); }
-            } else if (std::fabs(b - a) < 0.01f && std::fabs(c - b) < 0.01f && std::fabs(d - c) > 20.0f && std::fabs(d - c) < 400.0f) {
-                if (ys.size() < 40) { log(Log::Info, "inventory y: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); ys.push_back(uint32_t(kStart + o)); }
+                if (xs.size() < 8) { log(Log::Info, "inventory x: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); xs.push_back(uint32_t(kStart + o)); }
+            } else if (a != 0.0f && std::fabs(b - a) < 0.01f && std::fabs(c - b) < 0.01f && std::fabs(d - c) > 30.0f && std::fabs(d - c) < 250.0f) {
+                if (ys.size() < 24) { log(Log::Info, "inventory y: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); ys.push_back(uint32_t(kStart + o)); }
             }
+            uint32_t ua = be<uint32_t>(&g_snap[0][o]), ub = be<uint32_t>(&g_snap[1][o]), uc = be<uint32_t>(&g_snap[2][o]);
+            if (ua < 400 && ub == ua + 1 && uc == ua + 2 && idx.size() < 8) idx.push_back(uint32_t(kStart + o));
         }
         log(Log::Info, "inventory highlight: %zu x and %zu y candidates", xs.size(), ys.size());
-        // watch the first x candidates as well, to name the code that moves the highlight
-        for (size_t k = 0; k < xs.size() && g_rowOf5.size() < 6; k++) g_rowOf5.push_back(xs[k]);
+    }
+    // a lasting way to find them: the cursor function (02FF7590) keeps the item index at object+7040, so look for
+    // pointers from that object (one and two levels) to near the x/y candidates
+    {
+        auto rd = [](uint32_t a) { return be<uint32_t>(gptr(a)); };
+        auto inMem = [](uint32_t a) { return a >= kStart && a < kEnd - 4; };
+        std::vector<uint32_t> targets = xs;
+        targets.insert(targets.end(), ys.begin(), ys.end());
+        int found = 0;
+        for (uint32_t ia : idx) {
+            uint32_t obj = ia - 7040;
+            for (uint32_t off = 0; off < 0x2000 && found < 40; off += 4) {
+                uint32_t p1 = rd(obj + off);
+                if (!inMem(p1)) continue;
+                for (uint32_t t : targets)
+                    if (t >= p1 && t - p1 < 0x2000) { log(Log::Info, "inventory path: [obj %08X + %u] + %u = %08X", obj, off, t - p1, t); found++; }
+                for (uint32_t off2 = 0; off2 < 0x400 && found < 40; off2 += 4) {
+                    if (!inMem(p1 + off2)) break;
+                    uint32_t p2 = rd(p1 + off2);
+                    if (!inMem(p2)) continue;
+                    for (uint32_t t : targets)
+                        if (t >= p2 && t - p2 < 0x1000) { log(Log::Info, "inventory path: [[obj %08X + %u] + %u] + %u = %08X", obj, off, off2, t - p2, t); found++; }
+                }
+            }
+        }
+        log(Log::Info, "inventory path: %d paths from %zu index candidates", found, idx.size());
+    }
+    // live readout for 10 s while the cursor is moved around: which x/y follow it everywhere
+    {
+        std::vector<uint32_t> live = xs;
+        for (size_t k = 0; k < ys.size() && live.size() < 16; k++) live.push_back(ys[k]);
+        std::thread([live] {
+            using namespace std::chrono_literals;
+            auto fl = [](uint32_t a) { uint32_t u = be<uint32_t>(gptr(a)); float f; memcpy(&f, &u, 4); return f; };
+            std::vector<float> last(live.size(), NAN);
+            for (int t = 0; t < 50; t++) {
+                std::string line;
+                bool changed = false;
+                for (size_t k = 0; k < live.size(); k++) {
+                    float v = fl(live[k]);
+                    if (v != last[k]) changed = true;
+                    last[k] = v;
+                    char b[32]; snprintf(b, sizeof b, " %.0f", v); line += b;
+                }
+                if (changed) log(Log::Info, "inventory live %4.1fs:%s", t * 0.2, line.c_str());
+                std::this_thread::sleep_for(200ms);
+            }
+        }).detach();
     }
     for (auto& s : g_snap) { s.clear(); s.shrink_to_fit(); }
     // the address changes between runs, so name the code that writes it: watch the row-of-5 candidates while the
     // cursor is moved around for the next 6 seconds
     if (!g_rowOf5.empty()) {
-        log(Log::Info, "inventory slot: watching %zu candidate(s) for 6 s - move the cursor around now", g_rowOf5.size());
-        watchStart(g_rowOf5, 6);
+        log(Log::Info, "inventory slot: move the cursor around for 10 s now");
     }
     g_rowOf5.clear();
 }
