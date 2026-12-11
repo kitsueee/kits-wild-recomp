@@ -109,6 +109,7 @@ struct PadState {
     bool touch = false; float tx = 0, ty = 0;   // GamePad touch screen: position 0..1 across the picture
 };
 PadState inputGetPad();
+bool screenshotKeyTaken();   // the screenshot key was pressed (window.cpp)
 // inventory point-and-click (menu_click.cpp): a click in 1280x720 picture coordinates, and the queued moves
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick);
 void menuClickApply(PadState& p);

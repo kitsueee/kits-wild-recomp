@@ -1,3 +1,5 @@
+#include <ctime>
+#include <zlib.h>
 #include <algorithm>
 // Entry point: botw <base-title-dir> <update-title-dir> [dlc-title-dir] [--trace-hle]
 // Each title dir is the folder containing code/, content/ and meta/ (e.g. Cemu's mlc01/usr/title/00050000/101c9400).
@@ -53,6 +55,51 @@ static void writeBmp(const fs::path& path, const std::vector<uint8>& rgb, int w,
         fwrite(row.data(), 1, rowSize, f);
     }
     fclose(f);
+}
+
+// PNG (8-bit RGB) with zlib
+static void writePng(const fs::path& path, const std::vector<uint8>& rgb, int w, int h) {
+    std::vector<uint8_t> raw;
+    raw.reserve(size_t(h) * (size_t(w) * 3 + 1));
+    for (int y = 0; y < h; y++) { raw.push_back(0); raw.insert(raw.end(), &rgb[size_t(y) * w * 3], &rgb[size_t(y) * w * 3] + size_t(w) * 3); }
+    uLongf zlen = compressBound(uLong(raw.size()));
+    std::vector<uint8_t> z(zlen);
+    if (compress2(z.data(), &zlen, raw.data(), uLong(raw.size()), 6) != Z_OK) return;
+    z.resize(zlen);
+    FILE* f = fopen(path.string().c_str(), "wb");
+    if (!f) return;
+    auto be32 = [](uint8_t* p, uint32_t v) { p[0] = uint8_t(v >> 24); p[1] = uint8_t(v >> 16); p[2] = uint8_t(v >> 8); p[3] = uint8_t(v); };
+    auto chunk = [&](const char* type, const uint8_t* data, uint32_t len) {
+        uint8_t hdr[8]; be32(hdr, len); memcpy(hdr + 4, type, 4);
+        fwrite(hdr, 1, 8, f);
+        if (len) fwrite(data, 1, len, f);
+        uLong crc = crc32(0, hdr + 4, 4);
+        if (len) crc = crc32(crc, data, len);
+        uint8_t c[4]; be32(c, uint32_t(crc)); fwrite(c, 1, 4, f);
+    };
+    static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    fwrite(sig, 1, 8, f);
+    uint8_t ihdr[13] = {};
+    be32(ihdr, uint32_t(w)); be32(ihdr + 4, uint32_t(h)); ihdr[8] = 8; ihdr[9] = 2;
+    chunk("IHDR", ihdr, 13);
+    chunk("IDAT", z.data(), uint32_t(z.size()));
+    chunk("IEND", nullptr, 0);
+    fclose(f);
+}
+
+// F12 (bindable): screenshots/BotW_<date>_<time>.png next to settings.ini
+static void requestUserScreenshot() {
+    if (!g_renderer) return;
+    g_renderer->RequestScreenshot([](const std::vector<uint8>& rgb, int w, int h, bool mainWindow) -> std::optional<std::string> {
+        if (!mainWindow) return std::nullopt;
+        fs::create_directories("screenshots");
+        char name[96];
+        time_t t = time(nullptr);
+        strftime(name, sizeof name, "screenshots/BotW_%Y-%m-%d_%H-%M-%S.png", localtime(&t));
+        writePng(name, rgb, w, h);
+        log(Log::Info, "screenshot saved: %s (%dx%d)", name, w, h);
+        return std::nullopt;
+    });
 }
 
 static void requestScreenshot(int index) {
@@ -226,6 +273,7 @@ int main(int argc, char** argv) {
                     ms(pm.gpuTime_frameTime), ms(pm.gpuTime_idleTime), ms(pm.gpuTime_fenceTime), ms(pm.gpuTime_waitForAsync),
                     g_lastPresentUs.load() / 1000.0);
             }
+            if (cafe::screenshotKeyTaken()) requestUserScreenshot();
             if (screenshotEvery > 0 && std::chrono::steady_clock::now() - lastShot > std::chrono::seconds(screenshotEvery)) {
                 lastShot = std::chrono::steady_clock::now();
                 requestScreenshot(shotIndex++);

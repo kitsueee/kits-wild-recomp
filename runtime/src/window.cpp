@@ -44,7 +44,8 @@ bool g_lookCaptured = false;
 std::atomic<int64_t> g_lookLastTakeMs{0};
 int64_t nowMsW() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-std::atomic<bool> g_pointerHeld{false};   // touch pointer key held: cursor shown, clicks touch the GamePad
+std::atomic<bool> g_pointerHeld{false};   // pointer key held: cursor shown
+std::atomic<bool> g_screenshotRequested{false};   // screenshot key pressed, taken by main.cpp
 void updateMouseCapture() {
     const auto st = cafe::settingsGet();
     const bool want = st.mouse.enabled && g_focused.load() && !cafe::settingsUiIsOpen() && !g_pointerHeld.load();
@@ -355,6 +356,12 @@ void samplePad() {
         p.ry = pick(p.ry, deadzone(-gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]));
         break;
     }
+    {   // screenshot key: picked up by the main loop (main.cpp)
+        static bool s_shot = false;
+        const bool shot = held(PA::Screenshot);
+        if (shot && !s_shot) g_screenshotRequested = true;
+        s_shot = shot;
+    }
     cafe::menuClickApply(p);   // queued inventory moves from a click
     // stick directions also show up as buttons on the real GamePad
     if (p.lx < -0.5f) p.buttons |= VPAD_L_LEFT;  if (p.lx > 0.5f) p.buttons |= VPAD_L_RIGHT;
@@ -456,3 +463,5 @@ void UpdateWindowTitles(bool, bool, double fps) {
     (void)lastFps;
 }
 }
+
+namespace cafe { bool screenshotKeyTaken() { return g_screenshotRequested.exchange(false); } }

@@ -161,6 +161,7 @@ Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved
 | Crouch (left stick click) | Left Ctrl, C |
 | Right stick click | V |
 | Pointer (hold): shows the cursor. In the inventory the highlight follows the slot under the mouse; left click uses it (A), right click goes back (B). The first click calibrates: put it on the highlighted slot. | Left Alt |
+| Screenshot: saves a PNG to the `screenshots` folder (next to `settings.ini`) | F12 |
 
 Input is ignored while the game window isn't focused.
 

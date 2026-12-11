@@ -36,7 +36,8 @@ const PadActionInfo kActions[kPadActionCount] = {
     {"camera_down", "Camera down", "Right stick down", "K"},
     {"camera_left", "Camera left", "Right stick left", "J"},
     {"camera_right", "Camera right", "Right stick right", "L"},
-    {"pointer", "Touch pointer", "Hold to show the cursor; left click touches the GamePad screen there", "Left Alt"},
+    {"pointer", "Pointer", "Hold to show the cursor (the inventory shows it by itself)", "Left Alt"},
+    {"screenshot", "Screenshot", "Save a screenshot to the screenshots folder", "F12"},
 };
 
 struct Named { int code; const char* name; };
