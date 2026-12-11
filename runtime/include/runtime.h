@@ -130,7 +130,8 @@ void inventorySlotProbeStep();
 void inventorySlotTestStep();
 void inventoryHighlightWatch();
 void menuProbeStep();
-void systemListProbeStep();   // menu_probe.cpp (CAFE_STICK_PROBE=invslot, F7)
+void systemListProbeStep();
+void systemOptionLive();   // menu_probe.cpp (CAFE_STICK_PROBE=invslot, F7)
 bool importSave(const std::string& from);   // copies a save folder into ./save (backs up the current one)
 std::string pickSaveFolder();               // Windows folder picker; empty elsewhere or when cancelled
 void setCurrentGuestContext(PPCContext* ctx);

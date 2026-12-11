@@ -269,6 +269,26 @@ void systemListProbeStep() {
     }).detach();
 }
 
+// System option check (CAFE_STICK_PROBE=sysopt, F7 once on the System tab): live readout for 10 s of the bytes
+// that counted 0, 1, 2 in the syslist run, to see which follow the selected option up and down.
+void systemOptionLive() {
+    static const uint32_t cand[] = {0x12B99BDE, 0x12B99C5E, 0x12B99C6A, 0x38E7E3C1, 0x39069E46, 0x39069EC6, 0x3906E7AA,
+        0x3906EEB6, 0x3906EFD2, 0x3906F671, 0x3906F676, 0x39070B9F, 0x39071DB7, 0x39076313, 0x39076483, 0x390765F3,
+        0x39076763, 0x390768D3};
+    log(Log::Info, "system option live: move up and down the System options for 10 s");
+    std::thread([] {
+        using namespace std::chrono_literals;
+        std::string last;
+        for (int t = 0; t < 50; t++) {
+            std::string line;
+            for (uint32_t a : cand) { char b[8]; snprintf(b, sizeof b, " %u", *gptr(a)); line += b; }
+            if (line != last) log(Log::Info, "system option live %4.1fs:%s", t * 0.2, line.c_str());
+            last = line;
+            std::this_thread::sleep_for(200ms);
+        }
+    }).detach();
+}
+
 // Highlight writer probe (CAFE_STICK_PROBE=invwatch, F7 once with the inventory open): the last two runs had the
 // highlight x/y at 435797B0/435797B4 (x -521..-129 in steps of 98, y 44, 142, ...). Check that, then watch it for
 // 10 s while the cursor moves to name the code that moves the highlight.
