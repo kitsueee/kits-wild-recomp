@@ -339,14 +339,28 @@ std::atomic<uint32_t> g_photoGen{0};
 std::mutex g_photoMutex;
 PhotoInput g_photoIn;
 }
+std::atomic<uint64_t> g_photoCamCalls{0};   // calls of the camera hook (none: the game code predates the photo mode hooks)
+std::chrono::steady_clock::time_point g_photoOnAt{};
+uint64_t g_photoCallsAtOn = 0;
 void photoModeToggle() {
     const bool on = !g_photoOn.load();
     g_photoGen++;
+    g_photoOnAt = std::chrono::steady_clock::now();
+    g_photoCallsAtOn = g_photoCamCalls.load();
     g_photoOn = on;
     log(Log::Info, "photo mode %s", on ? "on" : "off");
 }
 bool photoModeOn() { return g_photoOn.load(std::memory_order_relaxed); }
-void photoModeSetInput(const PhotoInput& in) { std::lock_guard lk(g_photoMutex); g_photoIn = in; }
+void photoModeSetInput(const PhotoInput& in) {
+    { std::lock_guard lk(g_photoMutex); g_photoIn = in; }
+    // without the camera hook photo mode would only take the input away: switch it off again
+    if (g_photoOn.load() && g_photoCamCalls.load() == g_photoCallsAtOn &&
+        std::chrono::steady_clock::now() - g_photoOnAt > std::chrono::milliseconds(1500)) {
+        g_photoOn = false;
+        g_photoGen++;
+        log(Log::Warn, "photo mode needs the game code generated again with the current hooks.txt (the camera hook isn't in it); switched off");
+    }
+}
 }
 
 namespace {
@@ -382,6 +396,7 @@ void photoFramework(uint8_t* base, uint32_t fw) {
 }
 
 void photoCamera(uint8_t* base, uint32_t cam) {
+    cafe::g_photoCamCalls.fetch_add(1, std::memory_order_relaxed);
     PhotoCam& s = g_photo;
     const uint32_t gen = cafe::g_photoGen.load();
     if (s.gen != gen) { s = PhotoCam{}; s.gen = gen; }
