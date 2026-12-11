@@ -385,6 +385,7 @@ void stickProbeScanNow() {
     // CAFE_STICK_PROBE=camera: search for the camera angles instead of the stick locations
     static const bool s_camera = std::string(getenv("CAFE_STICK_PROBE")) == "camera";
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch") { std::thread([] { cameraPitchProbe(); }).detach(); return; }
+    if (std::string(getenv("CAFE_STICK_PROBE")) == "invwatch") { cafe::inventoryHighlightWatch(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "invtest") { cafe::inventorySlotTestStep(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "invslot") { cafe::inventorySlotProbeStep(); return; }
     if (std::string(getenv("CAFE_STICK_PROBE")) == "campitch3") { std::thread([] { cameraPitchForceTest(); }).detach(); return; }

@@ -139,6 +139,19 @@ void inventorySlotProbeStep() {
     g_rowOf5.clear();
 }
 
+// Highlight writer probe (CAFE_STICK_PROBE=invwatch, F7 once with the inventory open): the last two runs had the
+// highlight x/y at 435797B0/435797B4 (x -521..-129 in steps of 98, y 44, 142, ...). Check that, then watch it for
+// 10 s while the cursor moves to name the code that moves the highlight.
+void inventoryHighlightWatch() {
+    auto fl = [](uint32_t a) { uint32_t u = be<uint32_t>(gptr(a)); float f; memcpy(&f, &u, 4); return f; };
+    const uint32_t a = 0x435797B0;
+    float x = fl(a), y = fl(a + 4);
+    bool plausible = x >= -530 && x <= 400 && std::fabs(std::fmod(x + 521.0f, 98.0f)) < 1.0f;
+    log(Log::Info, "inventory watch: x %.1f y %.1f at %08X (%s); move the cursor around for 10 s", x, y, a,
+        plausible ? "looks like the highlight" : "NOT the highlight this time");
+    if (plausible) watchStart({a, a + 4}, 10);
+}
+
 // Slot test (CAFE_STICK_PROBE=invtest): the first probe found a byte at 390A5F41 that counted 0,1,2 then +5 for a row
 // (5 columns). Each F7 logs it; every second F7 also writes it (+1, wrapping in the row) to see if the highlight follows.
 void inventorySlotTestStep() {
