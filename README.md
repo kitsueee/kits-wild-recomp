@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 65 of 86 checklist items done (76%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 66 of 88 checklist items done (75%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -93,6 +93,8 @@ What works today:
 - [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
 - [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
 - [x] Mouse look, left/right: raw input, exact angle per count (camera controller hook)
+- [x] Inventory cursor: the highlight follows the mouse on the item pages, click = A, right click = B (shown automatically while the inventory is open)
+- [ ] System tab with the mouse (option number found each run; calibration needs work)
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [x] Instant 1:1 up/down: the mouse sets the camera's own pitch angle directly
 - [ ] Mouse look checked in special camera modes (aiming, gliding, horse)

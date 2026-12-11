@@ -5,6 +5,9 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Added
+- **Mouse in the inventory:** while the inventory is open the cursor shows by itself (Settings > Mouse), the highlight follows the slot under the mouse, left click = A, right click = B; Left Alt shows the cursor anywhere. One calibration click on the highlighted slot. The System tab is still in progress: its option number is found automatically each run, but the list calibration doesn't work yet.
+- **Rebindable keyboard and mouse buttons** (F1 > Controls) with a PC default layout; side mouse buttons open the weapon and shield menus.
+- Tab no longer swaps to the GamePad screen.
 - **Mouse look up/down is now instant and 1:1:** the mouse sets the camera controller's own pitch angle (found with new probes) instead of steering the game's stick, so the game's camera smoothing no longer delays it.
 - **Movie playback:** Cemu's h264 library with Android's libavc decoder (Apache-2.0).
 - **Save import:** Settings > About > Import save, or `--import-save <folder>`; current saves are backed up first.
