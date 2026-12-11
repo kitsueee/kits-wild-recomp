@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string>
 #include <thread>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -104,8 +105,13 @@ void inventorySlotProbeStep() {
     }
     // live readout for 10 s while the cursor is moved around: which x/y follow it everywhere
     {
-        std::vector<uint32_t> live = xs;
-        for (size_t k = 0; k < ys.size() && live.size() < 16; k++) live.push_back(ys[k]);
+        // the x values that stepped by a slot width (about 98) and the float right after each (likely its y)
+        std::vector<uint32_t> live;
+        for (uint32_t x : xs) { live.push_back(x); live.push_back(x + 4); if (live.size() >= 16) break; }
+        if (!xs.empty()) {
+            std::vector<uint32_t> w(xs.begin(), xs.begin() + std::min<size_t>(xs.size(), 6));
+            watchStart(w, 10);   // name the code that moves the highlight
+        }
         std::thread([live] {
             using namespace std::chrono_literals;
             auto fl = [](uint32_t a) { uint32_t u = be<uint32_t>(gptr(a)); float f; memcpy(&f, &u, 4); return f; };
