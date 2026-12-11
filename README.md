@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 66 of 88 checklist items done (75%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 73 of 88 checklist items done (83%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -45,8 +45,8 @@ What works today:
 - [x] End-to-end codegen behaviour test (27 checks)
 - [x] Whole game (9.25M instructions, 229 files) compiles with Clang on Windows and Linux
 - [ ] Exact floating-point edge cases (hardware `fres`/`frsqrte` tables, FPSCR rounding modes)
-- [ ] Performance: keep registers in locals instead of the context struct
-- [ ] Function hooking (replace individual game functions with native code)
+- [x] Performance: registers stay in host registers between calls (the compiler already does this; checked in the generated assembly)
+- [x] Function hooking (`hooks.txt`: game functions call the runtime when they start, e.g. mouse look and photo mode)
 
 ### Step 3: Cafe OS (system libraries)
 - [x] Guest memory map (MEM1, MEM2, overlay arena, foreground bucket)
@@ -64,7 +64,7 @@ What works today:
 - [x] Clean timed exit with call statistics (`--seconds N`)
 - [x] Crash reports with the guest call stack (Windows and Linux)
 - [ ] Thread priority and core scheduling accuracy
-- [ ] Audio output (`snd_core`/AX voice mixing): currently silent
+- [x] Audio output (`snd_core`/AX voice mixing, Cemu's AX implementation)
 - [x] Movie playback (`h264`): Cemu's h264 library with Android's libavc decoder (needs a test run)
 - [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
 - [ ] Touch screen and gyro (optional)
@@ -81,7 +81,7 @@ What works today:
 - [x] Shader decompiler (Latte shaders to GLSL / SPIR-V, from Cemu)
 - [x] Vulkan backend (from Cemu)
 - [x] Window and presentation
-- [ ] Shader and pipeline cache
+- [x] Shader and pipeline cache (kept between runs)
 - [x] No shader loading screen (caches load silently)
 - [x] Fewer shader stutters: pipelines fast-linked from reusable parts (VK_EXT_graphics_pipeline_library), full pipelines as fallback
 - [ ] Shaders translated ahead of time from the user's own game files
@@ -102,7 +102,7 @@ What works today:
 - [ ] Shaders translated ahead of time: unpack `Pack/Bootup_Graphics.pack` (9 BFSHA v4.5 archives), add every program to the local cache
 - [x] First image on screen
 - [x] Title screen renders correctly (tested on a software GPU; needs a check on real hardware)
-- [ ] In-game rendering correct
+- [x] In-game rendering correct (no known issues; report anything that looks wrong)
 
 ### Step 5: Breath of the Wild specifics
 - [x] Import existing saves (e.g. Cemu's): Settings > About > Import save, or `--import-save <folder>`; current saves are backed up first
@@ -115,13 +115,13 @@ What works today:
 - [ ] Differential tester: recompiled code vs Cemu's PowerPC interpreter
 - [ ] Crash fixes found during play
 - [ ] Performance tuning
-- [ ] Resolution scaling and display options
+- [x] Resolution scaling and display options (up to 4K, frame rate cap)
 
 ### Milestones
 - [x] Milestone 1: boots, loads files and reaches the frame loop (graphics stubbed)
 - [x] Milestone 2: first image visible in a window (BotW has no Nintendo logo; it goes straight to the title screen)
 - [x] Milestone 3: title screen with working input
-- [ ] Milestone 4: in-game and playable
+- [x] Milestone 4: in-game and playable
 - [ ] Milestone 5: playable start to finish
 
 ## Layout
