@@ -429,6 +429,12 @@ HLE_FUNC(vpad, VPADRead) {
         }
     }
     wrf32(buf + 0x0C, p.lx); wrf32(buf + 0x10, p.ly);
+    // motion sensor: a GamePad that isn't moving (as Cemu reports without a motion source): orientation matrix
+    // at +0x6C = identity, accXY at +0x30 = (1, 0). All zeros is a reading no real GamePad gives.
+    wrf32(buf + 0x30, 1.0f); wrf32(buf + 0x34, 0.0f);
+    wrf32(buf + 0x6C, 1.0f); wrf32(buf + 0x70, 0.0f); wrf32(buf + 0x74, 0.0f);
+    wrf32(buf + 0x78, 0.0f); wrf32(buf + 0x7C, 1.0f); wrf32(buf + 0x80, 0.0f);
+    wrf32(buf + 0x84, 0.0f); wrf32(buf + 0x88, 0.0f); wrf32(buf + 0x8C, 1.0f);
     // CAFE_STICK_PROBE=1: hold the right stick at a marker value and, after 15 s, list every place in
     // memory that holds it when F7 is pressed (to find where the game keeps camera input)
     static const bool s_probe = getenv("CAFE_STICK_PROBE") != nullptr;

@@ -5,6 +5,7 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Fixed
+- The GamePad's motion sensor now reads as a GamePad held still (orientation and tilt like Cemu reports without motion controls) instead of all zeros.
 - **Mods with code patches that call into the middle of a game function** (e.g. the BotW Randomizer's one-line patch) crashed while loading: when that code returned past the function, the recompiled code carried on as if it had come back normally. Such patched calls now check where they returned to.
 - Crash reports list the last 16 files the game opened.
 
