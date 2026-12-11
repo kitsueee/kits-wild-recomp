@@ -309,6 +309,7 @@ void samplePad() {
         s_right = right;
     }
     for (auto& b : buttonActions) if (held(b.a)) p.buttons |= b.bit;
+    const uint32_t kbBits = p.buttons;   // from keyboard/mouse bindings (for CAFE_INPUT_DEBUG)
     p.lx = float(held(PA::MoveRight)) - float(held(PA::MoveLeft));
     p.ly = float(held(PA::MoveUp)) - float(held(PA::MoveDown));
     p.rx = float(held(PA::CameraRight)) - float(held(PA::CameraLeft));
@@ -407,7 +408,9 @@ void samplePad() {
         if (shot && !s_shot) g_screenshotRequested = true;
         s_shot = shot;
     }
+    const uint32_t beforeSteps = p.buttons;
     cafe::menuClickApply(p);   // queued inventory moves from a click
+    const uint32_t stepBits = p.buttons & ~beforeSteps;
     // stick directions also show up as buttons on the real GamePad
     if (p.lx < -0.5f) p.buttons |= VPAD_L_LEFT;  if (p.lx > 0.5f) p.buttons |= VPAD_L_RIGHT;
     if (p.ly > 0.5f) p.buttons |= VPAD_L_UP;     if (p.ly < -0.5f) p.buttons |= VPAD_L_DOWN;
@@ -431,7 +434,9 @@ void samplePad() {
     static const bool s_debug = getenv("CAFE_INPUT_DEBUG") != nullptr;
     static uint32_t s_lastButtons = 0;
     if (s_debug && p.buttons != s_lastButtons)
-        cafe::log(cafe::Log::Info, "input: buttons %08x (focused %d) sticks %.2f %.2f %.2f %.2f", p.buttons, focused, p.lx, p.ly, p.rx, p.ry);
+        cafe::log(cafe::Log::Info, "input: buttons %08x (focused %d) sticks %.2f %.2f %.2f %.2f  [keys/mouse %08x, controller %08x, menu clicks %08x, pointer %d, menu %u]",
+                  p.buttons, focused, p.lx, p.ly, p.rx, p.ry, kbBits & p.buttons, p.buttons & ~kbBits & ~stepBits & 0xFFFF, stepBits,
+                  g_pointerHeld.load() ? 1 : 0, cafe::menuState());
     s_lastButtons = p.buttons;
     std::lock_guard<std::mutex> lk(g_padMutex);
     g_pad = p;

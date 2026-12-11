@@ -567,6 +567,21 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
             // itself, e.g. a camera mode change) hands control back until the mouse moves again.
             {
                 const uint32_t ctl = ctx.r[3];
+                // CAFE_INPUT_DEBUG: every 2 s, how much up/down mouse movement arrived and what happened to it
+                static const bool s_dbg = getenv("CAFE_INPUT_DEBUG") != nullptr;
+                static thread_local float s_dbgDy = 0;
+                static thread_local auto s_dbgAt = std::chrono::steady_clock::now();
+                if (s_dbg) {
+                    s_dbgDy += dy;
+                    if (std::chrono::steady_clock::now() - s_dbgAt > std::chrono::seconds(2)) {
+                        s_dbgAt = std::chrono::steady_clock::now();
+                        if (s_dbgDy != 0)
+                            cafe::log(cafe::Log::Info, "mouse look: up/down %.0f counts in 2 s, camera %08X %s, angle %.1f, held %d",
+                                      s_dbgDy, ctl, looksLikeOrbitController(base, ctl) ? "ok" : "NOT RECOGNISED",
+                                      looksLikeOrbitController(base, ctl) ? rdf(base, ctl + 13800) : 0.0f, g_pitchValid.load() ? 1 : 0);
+                        s_dbgDy = 0;
+                    }
+                }
                 if (looksLikeOrbitController(base, ctl)) {
                     const float game = rdf(base, ctl + 13800);
                     float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
