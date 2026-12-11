@@ -52,4 +52,20 @@ void inventorySlotProbeStep() {
     for (auto& s : g_snap) { s.clear(); s.shrink_to_fit(); }
 }
 
+// Slot test (CAFE_STICK_PROBE=invtest): the first probe found a byte at 390A5F41 that counted 0,1,2 then +5 for a row
+// (5 columns). Each F7 logs it; every second F7 also writes it (+1, wrapping in the row) to see if the highlight follows.
+void inventorySlotTestStep() {
+    static int n = 0;
+    const uint32_t a = 0x390A5F41;
+    uint8_t* p = gptr(a);
+    log(Log::Info, "inventory test: F7 #%d  byte %08X = %u  (bytes around: %02X %02X %02X [%02X] %02X %02X %02X)", n + 1, a, p[0],
+        p[-3], p[-2], p[-1], p[0], p[1], p[2], p[3]);
+    if (n % 2 == 1) {
+        uint8_t v = uint8_t((p[0] / 5) * 5 + (p[0] % 5 + 1) % 5);
+        p[0] = v;
+        log(Log::Info, "inventory test: wrote %u (one slot right, same row)", v);
+    }
+    n++;
+}
+
 } // namespace cafe
