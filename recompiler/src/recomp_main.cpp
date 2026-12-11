@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include <map>
 // cafe-recomp <file.rpx> <out-dir> [hooks.txt] [--patch <pack dir>]... [--preset <pack/category>=<preset>]... [--var <$name>=<value>]...
 // hooks.txt lists guest function addresses (hex, one per line, '#' comments) that get a runtime entry hook.
@@ -38,7 +39,8 @@ bool splitEq(const std::string& s, std::string& k, std::string& v) {
 // Apply patch writes that land in .text to the module itself, and drop relocations under them, so analysis and
 // code generation both see the patched instructions (Cemu applies patches after relocation, so patches win).
 // Writes outside .text are returned for the runtime to apply at startup.
-std::vector<recomp::CodegenOptions::MemoryWrite> applyTextWrites(rpx::Module& m, const recomp::PatchResult& pr) {
+std::vector<recomp::CodegenOptions::MemoryWrite> applyTextWrites(rpx::Module& m, const recomp::PatchResult& pr,
+                                                                std::unordered_set<uint32_t>& patchedCode) {
     std::vector<recomp::CodegenOptions::MemoryWrite> rest;
     rpx::Section* text = nullptr;
     for (auto& s : m.sections) if (s.name == ".text" && s.exec()) text = &s;
@@ -49,6 +51,7 @@ std::vector<recomp::CodegenOptions::MemoryWrite> applyTextWrites(rpx::Module& m,
         if (a >= text->addr && a + n <= text->addr + text->size) {
             std::copy(w.bytes.begin(), w.bytes.end(), text->data.begin() + (a - text->addr));
             uint32_t lo = a & ~3u, hi = (a + n + 3) & ~3u;
+            for (uint32_t i = lo; i < hi; i += 4) patchedCode.insert(i);
             auto before = m.relocations.size();
             m.relocations.erase(std::remove_if(m.relocations.begin(), m.relocations.end(),
                 [&](const rpx::Relocation& r) { return r.offset >= lo && r.offset < hi; }), m.relocations.end());
@@ -163,7 +166,7 @@ int main(int argc, char** argv) {
             for (auto& l : pr.log) printf("  %s\n", l.c_str());
             for (auto& e : pr.errors) fprintf(stderr, "patch error: %s\n", e.c_str());
             if (!ok || !pr.errors.empty()) throw std::runtime_error("code patches failed; nothing was generated");
-            co.memoryWrites = applyTextWrites(m, pr);
+            co.memoryWrites = applyTextWrites(m, pr, co.patchedCode);
             for (auto& d : po.packDirs) {
                 std::filesystem::path n = std::filesystem::path(d).lexically_normal();
                 co.patchPacks.push_back((n.has_filename() ? n.filename() : n.parent_path().filename()).string());

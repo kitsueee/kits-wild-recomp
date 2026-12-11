@@ -45,6 +45,7 @@ struct Program {
     std::unordered_map<uint32_t, const JumpTable*> tables; // bctr address -> table
     std::unordered_set<uint32_t> spinHints;                // insert ppcSpinHint() before these instructions
     std::unordered_set<uint32_t> entryHooks;               // functions that call ppcEntryHook() on entry
+    std::unordered_set<uint32_t> patchedCode;              // instructions replaced by code patches
     uint32_t CB = 0, CE = 0;                               // code cave [CB, CE), translated with the game
     std::vector<uint8_t> cave;
     std::unordered_set<uint32_t> resumePoints;             // game addresses that cave code jumps back into
@@ -323,6 +324,11 @@ private:
         if (lk(w)) {
             L(fmt("ctx.lr = 0x%08X;", pc + 4)); callTarget(pc, t);
             if (P.inCave(t) && !P.inCave(pc)) caveReturn(pc);
+            // A call written by a code patch may jump into the middle of a function (e.g. the randomizer's
+            // "bl" a few instructions ahead): that code returns with the LR it restores from the stack, i.e.
+            // to whoever called this function. Do the same: if it didn't come back here, return too.
+            else if (P.patchedCode.count(pc) && !P.inCave(t))
+                L(fmt("if (ctx.lr != 0x%08X) return;   /* patched call returned past this function */", pc + 4));
             return false;
         }
         if (inFunc(t)) { L(fmt("goto loc_%08X;", t)); return true; }
@@ -741,6 +747,7 @@ CodegenStats generate(const rpx::Module& m, const Analysis& A, const CodegenOpti
     namespace fs = std::filesystem;
     Program P(m, A);
     P.entryHooks = opt.entryHooks;
+    P.patchedCode = opt.patchedCode;
     if (!opt.caveBytes.empty()) {
         P.CB = opt.caveBase;
         P.CE = opt.caveBase + (uint32_t)opt.caveBytes.size();

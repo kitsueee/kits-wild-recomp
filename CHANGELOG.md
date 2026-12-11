@@ -4,6 +4,10 @@ One entry per work session: what changed, what works now, and what's next. Techn
 
 ## 2026-12-10
 
+### Fixed
+- **Mods with code patches that call into the middle of a game function** (e.g. the BotW Randomizer's one-line patch) crashed while loading: when that code returned past the function, the recompiled code carried on as if it had come back normally. Such patched calls now check where they returned to.
+- Crash reports list the last 16 files the game opened.
+
 ### Added
 - **Cemu mods:** graphic packs in `mods/` now load their texture rules (`[TextureRedefine]`) and replacement shaders, with presets chosen in F1 > Mods. Code patches from mods are built in when the game code is generated (`setup.bat -Regenerate`, or `cafe-recomp --mods <folder> --settings <settings.ini>`). Screen output shaders aren't supported yet.
 - **Controllers:** face buttons now go by position like the Wii U GamePad and Cemu (bottom = B, right = A, left = Y, top = X; switchable in F1 > Controls). Sticks use a round dead zone that's rescaled, and a stick pushed 90% of the way counts as all the way, so walking, running and turning reach full speed. Dead zone and full range are adjustable. `run.log` notes how far the sticks actually go.

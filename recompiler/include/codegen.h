@@ -23,6 +23,7 @@ struct CodegenOptions {
     std::vector<ExtraImport> patchImports;                     // import.<lib>.<func> placeholders used by patches
     struct MemoryWrite { uint32_t address; std::vector<uint8_t> bytes; };
     std::vector<MemoryWrite> memoryWrites;
+    std::unordered_set<uint32_t> patchedCode;                  // game instructions replaced by code patches
     std::vector<std::string> patchPacks;                       // names of the patch packs applied (for the runtime)                     // written into guest memory at startup (data edits + cave)
 };
 
