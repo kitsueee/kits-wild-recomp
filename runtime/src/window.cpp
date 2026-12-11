@@ -373,7 +373,7 @@ bool IsKeyDown(PlatformKeyCodes key) {
     switch (key) {
     case PlatformKeyCodes::LCONTROL: return g_info.get_keystate(GLFW_KEY_LEFT_CONTROL);
     case PlatformKeyCodes::RCONTROL: return g_info.get_keystate(GLFW_KEY_RIGHT_CONTROL);
-    case PlatformKeyCodes::TAB: return g_info.get_keystate(GLFW_KEY_TAB);
+    case PlatformKeyCodes::TAB: return false;   // Cemu shows the GamePad screen while Tab is held; Tab is a game key here
     case PlatformKeyCodes::ESCAPE: return g_info.get_keystate(GLFW_KEY_ESCAPE);
     }
     return false;
