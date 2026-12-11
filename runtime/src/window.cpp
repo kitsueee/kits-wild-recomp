@@ -11,6 +11,9 @@
 #include <mutex>
 
 #include <GLFW/glfw3.h>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -268,10 +271,21 @@ void samplePad() {
         float hx = 0, hy = 0;
         bool hasPos = false;
         if (pointer) {
-            double cx, cy;
-            int ww, wh;
+            // the real cursor position inside the window's client area (not GLFW's virtual one, which keeps
+            // counting while the cursor is captured for mouse look)
+            double cx = 0, cy = 0;
+            int ww = 0, wh = 0;
+#if defined(_WIN32)
+            HWND hwnd = (HWND)glfwGetWin32Window(g_window);
+            POINT pt;
+            RECT rc;
+            if (GetCursorPos(&pt) && ScreenToClient(hwnd, &pt) && GetClientRect(hwnd, &rc)) {
+                cx = pt.x; cy = pt.y; ww = rc.right - rc.left; wh = rc.bottom - rc.top;
+            }
+#else
             glfwGetCursorPos(g_window, &cx, &cy);
             glfwGetWindowSize(g_window, &ww, &wh);
+#endif
             double iw = ww, ih = wh, ix = 0, iy = 0;
             if (!cafe::settingsGet().display.stretch && ww > 0 && wh > 0) {
                 if (ww * 9 > wh * 16) { iw = wh * 16.0 / 9.0; ix = (ww - iw) / 2; }

@@ -17,7 +17,7 @@
 namespace cafe {
 namespace {
 constexpr uint32_t kHighlight = 0x435797B0;
-constexpr float kX0 = -521.0f, kSlot = 98.0f;
+constexpr float kX0 = -521.0f, kY0 = 44.0f, kSlot = 98.0f;   // top-left slot centre, slot spacing
 constexpr int kColumns = 5;
 
 enum : uint32_t { kA = 0x8000, kB = 0x4000 };
@@ -38,24 +38,20 @@ bool highlight(float& x, float& y) {
 } // namespace
 
 namespace {
-bool g_hoverPaused = false;        // a move went nowhere (a popup has the cursor): wait until B or Alt is released
-int g_sentCol = -1, g_sentRow = 0; // where the last batch was heading
-float g_sentFromX = 0, g_sentFromY = 0;
-bool g_batchActive = false;
+int g_targetCol = -9999, g_targetRow = -9999;   // slot the mouse was last over (rows counted from the layout origin)
 } // namespace
 
-// Every pad sample while the pointer key is held: the highlight follows the slot under the mouse (hover); a left
-// click presses A there, a right click presses B. mx, my: the mouse in 1280x720 picture coordinates.
+// Every pad sample while the pointer key is held: when the mouse moves onto another slot, the highlight is moved
+// there; a left click presses A, a right click B. mx, my: the mouse in 1280x720 picture coordinates.
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick) {
     std::lock_guard lk(g_mutex);
-    if (!held) { g_hoverPaused = false; return; }
-    if (rightClick) { g_steps.push_back({0, 0, kB}); g_hoverPaused = false; return; }
+    if (!held) { g_targetCol = g_targetRow = -9999; return; }
+    if (rightClick) { g_steps.push_back({0, 0, kB}); return; }
     float x, y;
     const bool ok = highlight(x, y);
-    if (leftClick && ok && !hasPos) return;
-    if (leftClick && ok) {
+    if (leftClick) {
         UserSettings s = settingsGet();
-        if (!s.mouse.invCalibrated) {
+        if (ok && hasPos && !s.mouse.invCalibrated) {
             s.mouse.invCalibrated = true;
             s.mouse.invCalX = mx - x;
             s.mouse.invCalY = my - y;
@@ -63,39 +59,23 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
             log(Log::Info, "inventory pointer: calibrated (layout origin at %.1f, %.1f); the highlight now follows the mouse", s.mouse.invCalX, s.mouse.invCalY);
             return;
         }
-        g_steps.push_back({0, 0, kA});   // after any moves still queued
-        return;
-    }
-    if (leftClick && !ok) {
-        // not on the grid (a popup or another screen): a click is just A
         g_steps.push_back({0, 0, kA});
         return;
     }
-    if (!ok || !hasPos || g_hoverPaused || !g_steps.empty()) return;
+    if (!ok || !hasPos || !g_steps.empty()) return;
     const UserSettings s = settingsGet();
     if (!s.mouse.invCalibrated) return;
-    // a finished batch that didn't move the highlight at all: something else has the stick (item popup)
-    if (g_batchActive) {
-        g_batchActive = false;
-        if (std::fabs(x - g_sentFromX) < 0.5f && std::fabs(y - g_sentFromY) < 0.5f) {
-            g_hoverPaused = true;
-            log(Log::Info, "inventory pointer: the highlight didn't move (a popup is open?); right click or let go of the pointer key to resume");
-            return;
-        }
-    }
-    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;
-    int curCol = int(std::lround((x - kX0) / kSlot));
-    int tgtCol = std::clamp(int(std::lround((tx - kX0) / kSlot)), 0, kColumns - 1);
-    int dCol = tgtCol - curCol;
-    float rowF = (ty - y) / kSlot;
-    if (std::fabs(rowF) < 0.6f) rowF = 0;   // a little slack so the edge between rows doesn't flicker
-    int dRow = int(std::lround(rowF));
-    if (dCol == 0 && dRow == 0) return;
+    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;   // mouse in layout coordinates
+    const int tgtCol = std::clamp(int(std::lround((tx - kX0) / kSlot)), 0, kColumns - 1);
+    const int tgtRow = int(std::lround((ty - kY0) / kSlot));
+    if (tgtCol == g_targetCol && tgtRow == g_targetRow) return;    // only when the mouse goes onto another slot
+    g_targetCol = tgtCol; g_targetRow = tgtRow;
+    const int curCol = int(std::lround((x - kX0) / kSlot));
+    const int curRow = int(std::lround((y - kY0) / kSlot));
+    const int dCol = tgtCol - curCol, dRow = tgtRow - curRow;
     for (int i = 0; i < std::abs(dCol); i++) g_steps.push_back({dCol > 0 ? 1.0f : -1.0f, 0, 0});
     for (int i = 0; i < std::abs(dRow); i++) g_steps.push_back({0, dRow > 0 ? -1.0f : 1.0f, 0});   // stick up = row up
-    g_batchActive = true;
-    g_sentFromX = x; g_sentFromY = y;
-    (void)g_sentCol; (void)g_sentRow;
+    if (dCol || dRow) log(Log::Info, "inventory pointer: highlight %d,%d -> %d,%d", curCol, curRow, tgtCol, tgtRow);
 }
 
 // called for every pad sample: applies the queued flicks (60 ms held, 60 ms released each)
