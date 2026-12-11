@@ -24,6 +24,8 @@ template <typename T> T be(const uint8_t* p) {
     return v;
 }
 
+std::vector<uint32_t> g_rowOf5;   // candidates whose row length was 5 (the inventory grid)
+
 template <typename T> void search(const char* kind, int& shown) {
     const size_t n = g_snap[0].size();
     for (size_t o = 0; o + sizeof(T) <= n && shown < 80; o += sizeof(T)) {
@@ -31,6 +33,7 @@ template <typename T> void search(const char* kind, int& shown) {
         if (a > 64 || b != T(a + 1) || c != T(a + 2)) continue;
         int cols = int(d) - int(c);
         if (cols < 3 || cols > 12) continue;
+        if (cols == 5 && g_rowOf5.size() < 4) g_rowOf5.push_back(uint32_t(kStart + o));
         log(Log::Info, "inventory slot: %s at %08X  %u -> %u -> %u -> %u  (row of %d)", kind, uint32_t(kStart + o),
             unsigned(a), unsigned(b), unsigned(c), unsigned(d), cols);
         shown++;
@@ -50,6 +53,13 @@ void inventorySlotProbeStep() {
     search<uint8_t>("u8", shown);
     log(Log::Info, "inventory slot: %d candidates listed", shown);
     for (auto& s : g_snap) { s.clear(); s.shrink_to_fit(); }
+    // the address changes between runs, so name the code that writes it: watch the row-of-5 candidates while the
+    // cursor is moved around for the next 6 seconds
+    if (!g_rowOf5.empty()) {
+        log(Log::Info, "inventory slot: watching %zu candidate(s) for 6 s - move the cursor around now", g_rowOf5.size());
+        watchStart(g_rowOf5, 6);
+    }
+    g_rowOf5.clear();
 }
 
 // Slot test (CAFE_STICK_PROBE=invtest): the first probe found a byte at 390A5F41 that counted 0,1,2 then +5 for a row
