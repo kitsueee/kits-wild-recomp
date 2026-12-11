@@ -1,5 +1,5 @@
-// Inventory point-and-click. Hold the touch pointer key (Left Alt), click a slot: the runtime flicks the left stick
-// toward it slot by slot, then presses A. Right click with the pointer held presses B.
+// Inventory pointer. Hold the pointer key (Left Alt): the highlight follows the slot under the mouse (the runtime
+// flicks the left stick toward it slot by slot); left click presses A, right click presses B.
 //
 // The highlight's position is a pair of floats in the inventory layout (x -521, -423, ... -129 across the 5 columns,
 // y 44, 142, ... down the rows; 98 units per slot), found with the invslot/invwatch probes at 435797B0. It has been
@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <algorithm>
 #include <deque>
 #include <mutex>
 
@@ -36,33 +37,65 @@ bool highlight(float& x, float& y) {
 }
 } // namespace
 
-// mx, my: the click in 1280x720 picture coordinates
-void menuClick(bool right, float mx, float my) {
-    if (right) { std::lock_guard lk(g_mutex); g_steps.push_back({0, 0, kB}); return; }
+namespace {
+bool g_hoverPaused = false;        // a move went nowhere (a popup has the cursor): wait until B or Alt is released
+int g_sentCol = -1, g_sentRow = 0; // where the last batch was heading
+float g_sentFromX = 0, g_sentFromY = 0;
+bool g_batchActive = false;
+} // namespace
+
+// Every pad sample while the pointer key is held: the highlight follows the slot under the mouse (hover); a left
+// click presses A there, a right click presses B. mx, my: the mouse in 1280x720 picture coordinates.
+void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick) {
+    std::lock_guard lk(g_mutex);
+    if (!held) { g_hoverPaused = false; return; }
+    if (rightClick) { g_steps.push_back({0, 0, kB}); g_hoverPaused = false; return; }
     float x, y;
-    if (!highlight(x, y)) { log(Log::Info, "inventory click: no inventory highlight found (x %.1f y %.1f)", rdf(kHighlight), rdf(kHighlight + 4)); return; }
-    UserSettings s = settingsGet();
-    if (!s.mouse.invCalibrated) {
-        s.mouse.invCalibrated = true;
-        s.mouse.invCalX = mx - x;
-        s.mouse.invCalY = my - y;
-        settingsSet(s);
-        log(Log::Info, "inventory click: calibrated (layout origin at %.1f, %.1f on screen); clicks select slots from now on", s.mouse.invCalX, s.mouse.invCalY);
+    const bool ok = highlight(x, y);
+    if (leftClick && ok && !hasPos) return;
+    if (leftClick && ok) {
+        UserSettings s = settingsGet();
+        if (!s.mouse.invCalibrated) {
+            s.mouse.invCalibrated = true;
+            s.mouse.invCalX = mx - x;
+            s.mouse.invCalY = my - y;
+            settingsSet(s);
+            log(Log::Info, "inventory pointer: calibrated (layout origin at %.1f, %.1f); the highlight now follows the mouse", s.mouse.invCalX, s.mouse.invCalY);
+            return;
+        }
+        g_steps.push_back({0, 0, kA});   // after any moves still queued
         return;
     }
-    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;   // click in layout coordinates
+    if (leftClick && !ok) {
+        // not on the grid (a popup or another screen): a click is just A
+        g_steps.push_back({0, 0, kA});
+        return;
+    }
+    if (!ok || !hasPos || g_hoverPaused || !g_steps.empty()) return;
+    const UserSettings s = settingsGet();
+    if (!s.mouse.invCalibrated) return;
+    // a finished batch that didn't move the highlight at all: something else has the stick (item popup)
+    if (g_batchActive) {
+        g_batchActive = false;
+        if (std::fabs(x - g_sentFromX) < 0.5f && std::fabs(y - g_sentFromY) < 0.5f) {
+            g_hoverPaused = true;
+            log(Log::Info, "inventory pointer: the highlight didn't move (a popup is open?); right click or let go of the pointer key to resume");
+            return;
+        }
+    }
+    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;
     int curCol = int(std::lround((x - kX0) / kSlot));
-    int tgtCol = int(std::lround((tx - kX0) / kSlot));
-    if (tgtCol < 0) tgtCol = 0;
-    if (tgtCol >= kColumns) tgtCol = kColumns - 1;
+    int tgtCol = std::clamp(int(std::lround((tx - kX0) / kSlot)), 0, kColumns - 1);
     int dCol = tgtCol - curCol;
-    int dRow = int(std::lround((ty - y) / kSlot));   // y grows downward
-    std::lock_guard lk(g_mutex);
-    g_steps.clear();
+    float rowF = (ty - y) / kSlot;
+    if (std::fabs(rowF) < 0.6f) rowF = 0;   // a little slack so the edge between rows doesn't flicker
+    int dRow = int(std::lround(rowF));
+    if (dCol == 0 && dRow == 0) return;
     for (int i = 0; i < std::abs(dCol); i++) g_steps.push_back({dCol > 0 ? 1.0f : -1.0f, 0, 0});
     for (int i = 0; i < std::abs(dRow); i++) g_steps.push_back({0, dRow > 0 ? -1.0f : 1.0f, 0});   // stick up = row up
-    g_steps.push_back({0, 0, kA});
-    log(Log::Info, "inventory click: slot moves %+d columns, %+d rows, then A", dCol, dRow);
+    g_batchActive = true;
+    g_sentFromX = x; g_sentFromY = y;
+    (void)g_sentCol; (void)g_sentRow;
 }
 
 // called for every pad sample: applies the queued flicks (60 ms held, 60 ms released each)

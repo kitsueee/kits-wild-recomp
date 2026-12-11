@@ -245,7 +245,7 @@ void samplePad() {
     {
         const bool pointer = held(PA::Pointer);
         g_pointerHeld = pointer;
-        if (pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
+        if (false && pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {   // touches: unused for now
             double cx, cy;
             int ww, wh;
             glfwGetCursorPos(g_window, &cx, &cy);
@@ -261,12 +261,29 @@ void samplePad() {
                 p.ty = float(std::clamp((cy - iy) / ih, 0.0, 1.0));
             }
         }
-        // inventory point-and-click (menu_click.cpp): on the press, in 1280x720 picture coordinates
+        // inventory pointer (menu_click.cpp): hover moves the highlight, clicks press A / B
         static bool s_left = false, s_right = false;
         const bool left = pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
         const bool right = pointer && glfwGetMouseButton(g_window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
-        if (left && !s_left && p.touch) cafe::menuClick(false, p.tx * 1280.0f, p.ty * 720.0f);
-        if (right && !s_right) cafe::menuClick(true, 0, 0);
+        float hx = 0, hy = 0;
+        bool hasPos = false;
+        if (pointer) {
+            double cx, cy;
+            int ww, wh;
+            glfwGetCursorPos(g_window, &cx, &cy);
+            glfwGetWindowSize(g_window, &ww, &wh);
+            double iw = ww, ih = wh, ix = 0, iy = 0;
+            if (!cafe::settingsGet().display.stretch && ww > 0 && wh > 0) {
+                if (ww * 9 > wh * 16) { iw = wh * 16.0 / 9.0; ix = (ww - iw) / 2; }
+                else { ih = ww * 9.0 / 16.0; iy = (wh - ih) / 2; }
+            }
+            if (iw > 0 && ih > 0 && cx >= ix && cy >= iy && cx <= ix + iw && cy <= iy + ih) {
+                hasPos = true;
+                hx = float((cx - ix) / iw * 1280.0);
+                hy = float((cy - iy) / ih * 720.0);
+            }
+        }
+        cafe::menuPointer(pointer, hasPos, hx, hy, left && !s_left, right && !s_right);
         s_left = left;
         s_right = right;
     }
