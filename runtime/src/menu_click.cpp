@@ -72,7 +72,7 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
         g_steps.push_back({0, 0, kA});
         return;
     }
-    if (!ok || !hasPos || !g_steps.empty() || menuState() > 1) return;   // other menu screens: no grid
+    if (!ok || !hasPos || !g_steps.empty() || menuState() > 1 || menuOnSystemTab()) return;   // other screens: no grid
     const UserSettings s = settingsGet();
     if (!s.mouse.invCalibrated) return;
     const float tx = mx - s.mouse.invCalX, ty = s.mouse.invCalY - my;   // mouse in layout coordinates
@@ -120,5 +120,8 @@ uint32_t menuState() {
     return v;
 }
 bool menuIsOpen() { return menuState() != 0; }
+// System tab of the inventory screen: a byte in the game's static data, 1 on the System tab, 0 on the item tabs
+// (found with the tab probe: weapons 0 / System 1 at 104726C2, and the reverse at 1046F589)
+bool menuOnSystemTab() { return *gptr(0x104726C2) == 1 && *gptr(0x1046F589) == 0; }
 
 } // namespace cafe

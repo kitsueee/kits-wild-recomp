@@ -231,6 +231,23 @@ void systemListProbeStep() {
             ys.push_back(uint32_t(kStart + o));
         }
     }
+    // the selected option as a number (0, 1, 2 ...): the list may not move a highlight at all
+    {
+        int shown = 0;
+        for (size_t o = 0; o < n && shown < 60; o++) {   // bytes
+            uint8_t a = snap[0][o], b = snap[1][o], c = snap[2][o];
+            if (a > 30 || b != a + 1 || c != a + 2) continue;
+            if (o >= 0x01000000 && shown >= 30) continue;   // prefer the game's static data
+            log(Log::Info, "system option: u8 %08X  %u %u %u", uint32_t(kStart + o), a, b, c);
+            shown++;
+        }
+        for (size_t o = 0; o + 4 <= n && shown < 90; o += 4) {
+            uint32_t a = be<uint32_t>(&snap[0][o]), b = be<uint32_t>(&snap[1][o]), c = be<uint32_t>(&snap[2][o]);
+            if (a > 30 || b != a + 1 || c != a + 2) continue;
+            log(Log::Info, "system option: u32 %08X  %u %u %u", uint32_t(kStart + o), a, b, c);
+            shown++;
+        }
+    }
     for (auto& v : snap) { v.clear(); v.shrink_to_fit(); }
     log(Log::Info, "system list: %zu candidates; move up and down the options for 8 s", ys.size());
     std::thread([ys] {

@@ -113,7 +113,8 @@ PadState inputGetPad();
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick);
 void menuClickApply(PadState& p);
 bool menuIsOpen();   // pause menu / inventory open (game flag)
-uint32_t menuState(); // the flag's value: 0 playing, 1 inventory, other screens to be learned
+uint32_t menuState();
+bool menuOnSystemTab(); // the flag's value: 0 playing, 1 inventory, other screens to be learned
 // F9: capture the next frame's draws to capture/capture_NNN.txt (gpu_capture.cpp)
 void gpuCaptureRequest();
 void windowDestroy();
