@@ -49,3 +49,7 @@ run.log
 private/
 settings.ini
 mods/
+
+# setup.ps1: generated game code (from your own files) and the play folder (saves, settings, logs)
+generated/
+play/

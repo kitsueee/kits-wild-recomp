@@ -182,7 +182,16 @@ BotW's game logic is tied to its frame rate, so without help it only runs at the
 - In the game, **Settings > Display > Frame rate cap** sets the cap you actually play at (no cap, or 30 to 360). VSync off is needed to go above your monitor's refresh rate.
 - `cafe-patchcheck <pack folder>` checks a pack without generating anything: it reports the patches, presets, extra code and any errors. Other Cemu-format code patch packs can be applied the same way.
 
-## Building (Windows)
+## Quick start (Windows)
+
+1. Install **Visual Studio 2022** with "Desktop development with C++", **C++ Clang Compiler for Windows** and **MSBuild support for LLVM (clang-cl)**, plus **Git** and the **Vulkan SDK**.
+2. Have your own dump of the game ready (base game, update v1.5.0 / v208, optional DLC).
+3. Double-click **`setup.bat`**. It asks for your dump's folders (and links them into `game\`), asks whether to use FPS++, builds everything and starts the game. The first build takes a while.
+4. After that, double-click **`play.bat`** to play. Saves, `settings.ini` and `run.log` are in the `play` folder.
+
+Run `setup.bat` again after updating the project (`git pull`); it only redoes what's needed. Options: `setup.bat -Regenerate` (generate the game code again), `-Fps` / `-NoFps` (switch FPS++ on or off), `-Copy` (copy the game files instead of linking them), `-NoLaunch`.
+
+## Building (Windows, step by step)
 
 Requires Visual Studio 2022 with the C++ workload plus **C++ Clang Compiler for Windows** and **MSBuild support for LLVM (clang-cl)**, CMake, Ninja, Git, Python 3 and the Vulkan SDK. Use **Developer PowerShell for VS 2022**.
 
