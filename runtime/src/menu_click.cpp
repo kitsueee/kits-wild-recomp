@@ -17,7 +17,7 @@
 namespace cafe {
 namespace {
 constexpr uint32_t kHighlight = 0x435797B0;
-constexpr float kX0 = -521.0f, kY0 = 44.0f, kSlot = 98.0f;   // top-left slot centre, slot spacing
+constexpr float kX0 = -521.0f, kY0 = 142.0f, kSlot = 98.0f;   // top-left slot centre, slot spacing (layout y points up)
 constexpr int kColumns = 5;
 
 enum : uint32_t { kA = 0x8000, kB = 0x4000 };
@@ -64,7 +64,7 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
         if (ok && hasPos && !s.mouse.invCalibrated) {
             s.mouse.invCalibrated = true;
             s.mouse.invCalX = mx - x;
-            s.mouse.invCalY = my - y;
+            s.mouse.invCalY = my + y;   // screen y points down, layout y up
             settingsSet(s);
             log(Log::Info, "inventory pointer: calibrated (layout origin at %.1f, %.1f); the highlight now follows the mouse", s.mouse.invCalX, s.mouse.invCalY);
             return;
@@ -75,13 +75,13 @@ void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, boo
     if (!ok || !hasPos || !g_steps.empty()) return;
     const UserSettings s = settingsGet();
     if (!s.mouse.invCalibrated) return;
-    const float tx = mx - s.mouse.invCalX, ty = my - s.mouse.invCalY;   // mouse in layout coordinates
+    const float tx = mx - s.mouse.invCalX, ty = s.mouse.invCalY - my;   // mouse in layout coordinates
     const int tgtCol = std::clamp(int(std::lround((tx - kX0) / kSlot)), 0, kColumns - 1);
-    const int tgtRow = int(std::lround((ty - kY0) / kSlot));
+    const int tgtRow = int(std::lround((kY0 - ty) / kSlot));   // rows count downward
     if (tgtCol == g_targetCol && tgtRow == g_targetRow) return;    // only when the mouse goes onto another slot
     g_targetCol = tgtCol; g_targetRow = tgtRow;
     const int curCol = int(std::lround((x - kX0) / kSlot));
-    const int curRow = int(std::lround((y - kY0) / kSlot));
+    const int curRow = int(std::lround((kY0 - y) / kSlot));
     const int dCol = tgtCol - curCol, dRow = tgtRow - curRow;
     for (int i = 0; i < std::abs(dCol); i++) g_steps.push_back({dCol > 0 ? 1.0f : -1.0f, 0, 0});
     for (int i = 0; i < std::abs(dRow); i++) g_steps.push_back({0, dRow > 0 ? -1.0f : 1.0f, 0});   // stick up = row up
