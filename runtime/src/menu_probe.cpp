@@ -4,6 +4,7 @@
 // After the 4th press, values that went i, i+1, i+2, i+2+columns are listed (32-, 16- and 8-bit).
 #include "runtime.h"
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -52,6 +53,26 @@ void inventorySlotProbeStep() {
     search<uint16_t>("u16", shown);
     search<uint8_t>("u8", shown);
     log(Log::Info, "inventory slot: %d candidates listed", shown);
+    // the highlight's position on screen (floats): x steps evenly right twice then stays (row down keeps the
+    // column); y stays for the two right steps, then moves on the row down
+    {
+        std::vector<uint32_t> xs, ys;
+        const size_t n = g_snap[0].size();
+        auto fl = [](const uint8_t* p) { uint32_t u = be<uint32_t>(p); float f; memcpy(&f, &u, 4); return f; };
+        for (size_t o = 0; o + 4 <= n; o += 4) {
+            float a = fl(&g_snap[0][o]), b = fl(&g_snap[1][o]), c = fl(&g_snap[2][o]), d = fl(&g_snap[3][o]);
+            if (!(std::fabs(a) < 4000.0f && std::fabs(d) < 4000.0f)) continue;
+            float s1 = b - a, s2 = c - b;
+            if (std::fabs(s1) > 20.0f && std::fabs(s1) < 400.0f && std::fabs(s1 - s2) < 0.5f && std::fabs(d - c) < 0.5f) {
+                if (xs.size() < 40) { log(Log::Info, "inventory x: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); xs.push_back(uint32_t(kStart + o)); }
+            } else if (std::fabs(b - a) < 0.01f && std::fabs(c - b) < 0.01f && std::fabs(d - c) > 20.0f && std::fabs(d - c) < 400.0f) {
+                if (ys.size() < 40) { log(Log::Info, "inventory y: %08X  %.1f %.1f %.1f %.1f", uint32_t(kStart + o), a, b, c, d); ys.push_back(uint32_t(kStart + o)); }
+            }
+        }
+        log(Log::Info, "inventory highlight: %zu x and %zu y candidates", xs.size(), ys.size());
+        // watch the first x candidates as well, to name the code that moves the highlight
+        for (size_t k = 0; k < xs.size() && g_rowOf5.size() < 6; k++) g_rowOf5.push_back(xs[k]);
+    }
     for (auto& s : g_snap) { s.clear(); s.shrink_to_fit(); }
     // the address changes between runs, so name the code that writes it: watch the row-of-5 candidates while the
     // cursor is moved around for the next 6 seconds
