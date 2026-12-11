@@ -10,7 +10,8 @@
   Options:
     -Fps        build with the included FPS++ pack (high frame rates; packs\FPS++)
     -NoFps      build without FPS++ (the console's 30 fps)
-    -Regenerate generate the game code again even if it's already there
+    -Regenerate generate the game code again even if it's already there (do this after turning on a mod with
+                code patches, or changing its presets, in the game's Mods menu)
     -Copy       copy the game files into game\ instead of linking to them
     -NoLaunch   build only
 
@@ -130,6 +131,11 @@ if ($needGen) {
     Say 'Generating the game code from your files'
     $recompArgs = @('game\update\code\U-King.rpx', $genDir, 'hooks.txt')
     if ($Fps) { $recompArgs += @('--patch', 'packs\FPS++', '--var', '$fpsLimitNormal=360') }
+    # code patches of the mods turned on in the game's Mods menu (Cemu graphic packs with patch_*.asm)
+    if (Test-Path (Join-Path $playDir 'mods')) {
+        $recompArgs += @('--mods', (Join-Path $playDir 'mods'))
+        if (Test-Path (Join-Path $playDir 'settings.ini')) { $recompArgs += @('--settings', (Join-Path $playDir 'settings.ini')) }
+    }
     & (Join-Path $buildDir 'cafe-recomp.exe') @recompArgs
     if ($LASTEXITCODE) { Fail 'Generating the game code failed (see the messages above).' }
     Set-Content -Path $optionsFile -Value $wanted

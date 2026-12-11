@@ -1,6 +1,7 @@
 // Mods: folders in mods/ (next to where the game is started) whose content/ and aoc/ files replace game files.
 // This is the same layout as Cemu graphic packs and BCML output, so those folders can be copied in as they are.
-// Code patches (Cemu *.asm patches) aren't supported yet; such mods are flagged in the menu.
+// Cemu graphic pack texture rules and shaders: graphic_packs.cpp. Code patches (*.asm) are built into the game code
+// when it's generated (cafe-recomp --mods).
 #include "settings.h"
 #include "runtime.h"
 
@@ -46,6 +47,7 @@ ModInfo scanOne(const fs::path& dir) {
         auto ext = e.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         if (ext == ".asm" || e.path().filename() == "patches.txt") m.hasCodePatches = true;
+        if (ext == ".txt" && e.path().filename().string().size() > 34 && e.path().filename().string()[16] == '_') m.hasGraphics = true;
     }
     for (const char* sub : {"content", "aoc"}) {
         if (!fs::is_directory(dir / sub, ec)) continue;
@@ -62,7 +64,11 @@ ModInfo scanOne(const fs::path& dir) {
         size_t b = l.find_first_not_of(" \t\r");
         if (b == std::string::npos) continue;
         l = l.substr(b);
-        if (l[0] == '[') { inDefinition = l.rfind("[Definition]", 0) == 0; continue; }
+        if (l[0] == '[') {
+            inDefinition = l.rfind("[Definition]", 0) == 0;
+            if (l.rfind("[TextureRedefine]", 0) == 0) m.hasGraphics = true;
+            continue;
+        }
         if (!inDefinition) continue;
         size_t eq = l.find('=');
         if (eq == std::string::npos) continue;
@@ -71,6 +77,7 @@ ModInfo scanOne(const fs::path& dir) {
         std::transform(key.begin(), key.end(), key.begin(), ::tolower);
         std::string val = trimq(l.substr(eq + 1));
         if (key == "name" && !val.empty()) m.name = val;
+        else if (key == "version") {}
         else if (key == "description") m.description = val;
     }
     return m;
@@ -109,8 +116,13 @@ std::vector<ModInfo> mergeLocked(UserSettings& st, bool& changed) {
         changed = true;
     }
     if (changed) {
+        auto old = st.mods;
         st.mods.clear();
-        for (auto& m : out) st.mods.push_back({m.folder, m.enabled});
+        for (auto& m : out) {
+            ModEntry e{m.folder, m.enabled, {}};
+            for (auto& o : old) if (o.folder == m.folder) e.presets = o.presets;
+            st.mods.push_back(e);
+        }
     }
     return out;
 }
@@ -140,14 +152,22 @@ void modsApplyAtStartup() {
     fs::path root = modsFolder();
     for (auto& m : mods) {
         if (!m.enabled) continue;
-        s_startupMods.push_back({m.folder, true});
+        ModEntry started{m.folder, true, {}};
+        for (auto& e : settingsGet().mods) if (e.folder == m.folder) started.presets = e.presets;
+        s_startupMods.push_back(started);
         if (m.hasContent) content.push_back((root / m.folder / "content").string());
         if (m.hasAoc) aoc.push_back((root / m.folder / "aoc").string());
         log(Log::Info, "mod enabled: %s (%zu files)%s", m.name.c_str(), m.fileCount,
-            m.hasCodePatches ? " - its code patches are not supported yet and are skipped" : "");
+            m.hasCodePatches ? " - has code patches: they're only active if the game code was generated with --mods" : "");
     }
     if (!content.empty() || !aoc.empty())
         fsAddModRoots(content, aoc);
+}
+
+std::vector<std::string> modsStartupFolders() {
+    std::vector<std::string> out;
+    for (auto& m : s_startupMods) out.push_back(m.folder);
+    return out;
 }
 
 bool modsPendingRestart(const UserSettings& s) {
@@ -155,7 +175,7 @@ bool modsPendingRestart(const UserSettings& s) {
     for (auto& m : s.mods) if (m.enabled) now.push_back(m);
     if (now.size() != s_startupMods.size()) return true;
     for (size_t i = 0; i < now.size(); i++)
-        if (now[i].folder != s_startupMods[i].folder) return true;
+        if (now[i].folder != s_startupMods[i].folder || now[i].presets != s_startupMods[i].presets) return true;
     return false;
 }
 

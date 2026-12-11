@@ -70,6 +70,7 @@ add_library(cafe_runtime OBJECT
   runtime/src/h264_glue.cpp
   runtime/src/settings_ui.cpp
   runtime/src/mods.cpp
+  runtime/src/graphic_packs.cpp
   runtime/src/audio_out.cpp
   runtime/src/audio_glue.cpp
   runtime/src/hooks.cpp

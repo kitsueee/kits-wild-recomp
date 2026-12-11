@@ -5,6 +5,7 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Added
+- **Cemu mods:** graphic packs in `mods/` now load their texture rules (`[TextureRedefine]`) and replacement shaders, with presets chosen in F1 > Mods. Code patches from mods are built in when the game code is generated (`setup.bat -Regenerate`, or `cafe-recomp --mods <folder> --settings <settings.ini>`). Screen output shaders aren't supported yet.
 - **Controllers:** face buttons now go by position like the Wii U GamePad and Cemu (bottom = B, right = A, left = Y, top = X; switchable in F1 > Controls). Sticks use a round dead zone that's rescaled, and a stick pushed 90% of the way counts as all the way, so walking, running and turning reach full speed. Dead zone and full range are adjustable. `run.log` notes how far the sticks actually go.
 - **One-step setup on Windows:** double-click `setup.bat`. It finds Visual Studio with Clang, asks for your own game dump with folder pickers (linked into `game\`), asks about FPS++, builds everything and starts the game. `play.bat` starts it afterwards; saves, settings and logs go in `play\`.
 - **Screenshot key** (F12, rebindable): saves a PNG to `screenshots\`.

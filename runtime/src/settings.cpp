@@ -145,9 +145,18 @@ std::string serialize(const UserSettings& s) {
     }
     o << "[mods]\n"
          "; Load order, top = highest priority (its files win). Each line: on/off | folder name in mods/\n"
+         "; [ | graphic pack presets: Category=Preset; Category=Preset ]\n"
          "; Mods are applied when the game starts.\n";
     for (auto& m : s.mods)
-        o << "mod = " << (m.enabled ? "on" : "off") << " | " << m.folder << "\n";
+    {
+        o << "mod = " << (m.enabled ? "on" : "off") << " | " << m.folder;
+        if (!m.presets.empty()) {
+            o << " |";
+            bool first = true;
+            for (auto& [cat, name] : m.presets) { o << (first ? " " : "; ") << cat << "=" << name; first = false; }
+        }
+        o << "\n";
+    }
     return o.str();
 }
 
@@ -180,6 +189,17 @@ void parse(const std::string& text, UserSettings& out) {
                 for (auto& ch : state) ch = (char)tolower((unsigned char)ch);
                 ModEntry m;
                 m.folder = trim(raw.substr(bar + 1));
+                if (size_t bar2 = m.folder.find('|'); bar2 != std::string::npos) {
+                    std::string presets = m.folder.substr(bar2 + 1);
+                    m.folder = trim(m.folder.substr(0, bar2));
+                    std::stringstream ps(presets);
+                    std::string item;
+                    while (std::getline(ps, item, ';')) {
+                        size_t e2 = item.find('=');
+                        if (e2 == std::string::npos) continue;
+                        m.presets[trim(item.substr(0, e2))] = trim(item.substr(e2 + 1));
+                    }
+                }
                 m.enabled = !(state == "off" || state == "false" || state == "0");
                 if (!m.folder.empty()) mods.push_back(m);
             }

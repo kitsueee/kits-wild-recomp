@@ -4,6 +4,7 @@
 // while the game is running (the file is re-read when it changes); changes made in the menu are saved
 // to the file straight away.
 #pragma once
+#include <map>
 
 #include <string>
 #include <vector>
@@ -72,6 +73,7 @@ struct OverlaySettings {
 struct ModEntry {
     std::string folder;     // folder name inside mods/
     bool enabled = true;
+    std::map<std::string, std::string> presets;   // graphic pack preset per category (rules.txt [Preset])
 };
 
 // Where your own dumped copy of the game is. Any folder works; no emulator install is needed.
@@ -122,14 +124,16 @@ struct ModInfo {
     bool enabled = true;
     bool hasContent = false;   // content/ (game files)
     bool hasAoc = false;       // aoc/ (DLC files)
-    bool hasCodePatches = false; // Cemu code patches (*.asm / patches.txt) - not supported yet
+    bool hasCodePatches = false; // Cemu code patches (*.asm / patches.txt): applied when the game code is generated
+    bool hasGraphics = false;    // texture rules or replacement shaders (Cemu graphic pack)
     size_t fileCount = 0;
 };
 std::string modsFolder();                       // absolute path of mods/ (created if missing)
 std::vector<ModInfo> modsList(bool rescan);     // in load order, merged with settings; rescan re-reads the folder
 void modsApplyAtStartup();                      // layers enabled mods over the game files (main.cpp)
 bool modsPendingRestart(const UserSettings& s); // mod choices differ from what this run started with
-void modsOpenFolder();                          // opens mods/ in the file manager
+void modsOpenFolder();
+std::vector<std::string> modsStartupFolders();   // enabled mods this run started with, in load order                          // opens mods/ in the file manager
 
 // Current settings, re-reading settings.ini if it changed (checked at most twice a second).
 UserSettings settingsGet();

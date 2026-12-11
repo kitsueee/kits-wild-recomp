@@ -8,7 +8,7 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 73 of 88 checklist items done (83%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 74 of 89 checklist items done (83%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
@@ -19,7 +19,7 @@ What works today:
 - **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
 - **Input:** controllers (Wii U button layout by position, adjustable sticks), rebindable keyboard and mouse buttons, and 1:1 mouse look in both directions.
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
-- **Mods:** graphic-pack / BCML-style content mods in a `mods/` folder.
+- **Mods:** Cemu graphic packs and BCML output in a `mods/` folder: file replacements, texture rules, replacement shaders, presets and code patches.
 - **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
 
 ### Project setup
@@ -90,6 +90,7 @@ What works today:
 - [x] Sound: AX mixer (from Cemu) and XAudio2 output, audio settings
 - [x] Internal resolution up to 4K (Settings > Graphics)
 - [x] Mods: file-replacement mods in `mods/` (Cemu graphic pack / BCML layout), load order in the menu
+- [x] Cemu graphic packs: `[TextureRedefine]` rules, replacement shaders, presets (chosen in the Mods menu) and code patches (`cafe-recomp --mods`)
 - [x] Cemu code patches: read `rules.txt` presets and `patch_*.asm`, assemble (`cafe-patchcheck`)
 - [x] Cemu code patches: applied at recompile time from your own graphic pack folder (cave code, split points, system calls)
 - [x] Mouse look, left/right: raw input, exact angle per count (camera controller hook)
@@ -174,6 +175,17 @@ Input is ignored while the game window isn't focused.
 | Mouse | Camera (when mouse look is on; the cursor is captured while the game window is focused and the menu is closed) |
 
 Settings are saved to `settings.ini`, and mods go in `mods/`, both in the folder the game is started from.
+
+### Using Cemu mods
+
+Copy each mod's folder (the one with `rules.txt`) into `mods/`, then turn it on in F1 > Mods. What gets used:
+
+- **Replacement files** (`content/`, `aoc/`): loaded when the game starts.
+- **Texture rules and replacement shaders** (graphic packs): loaded when the game starts. Presets show as dropdowns under the mod.
+- **Code patches** (`patch_*.asm`, `patches.txt`): these are built into the game code, so after turning such a mod on or off, or changing its presets, generate the game code again: `setup.bat -Regenerate`, or add `--mods <run folder>\mods --settings <run folder>\settings.ini` to the `cafe-recomp` command.
+- Not supported yet: screen output shaders (`output.glsl`, `upscaling.glsl`, `downscaling.glsl`). Packs older than version 4 (OpenGL-only shaders) have their shaders skipped, as in Cemu.
+
+Don't add a second FPS++ or a resolution pack: FPS++ is already included, and the resolution is in Settings > Graphics. A mod's resolution rules win over the built-in setting.
 
 ## High frame rates (FPS++)
 

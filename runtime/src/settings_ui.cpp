@@ -6,6 +6,7 @@
 // the control on the right.
 #include "Common/precompiled.h"
 #include "settings.h"
+#include "graphic_packs.h"
 #include "controls.h"
 #include <GLFW/glfw3.h>
 #include "runtime.h"
@@ -416,8 +417,8 @@ std::vector<ModInfo> g_modsCache;
 bool g_modsLoaded = false;
 
 void pageMods(UserSettings& n) {
-    pageHeader("Mods", "Mods replace game files. Put each mod in its own folder inside mods/, with a content and/or aoc folder. "
-                       "That's the same layout as Cemu graphic packs and BCML output, so those folders can be copied in as they are.");
+    pageHeader("Mods", "Put each mod in its own folder inside mods/. Cemu graphic packs (file replacements, texture rules, replacement shaders, "
+                       "presets and code patches) and BCML output can be copied in as they are.");
     bool refresh = false;
     if (!g_modsLoaded) { refresh = true; g_modsLoaded = true; }
     if (pillButton("Open mods folder", true)) modsOpenFolder();
@@ -475,10 +476,31 @@ void pageMods(UserSettings& n) {
         toggle("on", &e.enabled);
         rowEnd();
         g_controlWidth = saved;
+        // graphic pack presets (rules.txt), one dropdown per category
+        if (info && (info->hasGraphics || info->hasCodePatches)) {
+            static std::map<std::string, std::vector<cafe::GpPresetCategory>> s_presetCache;   // folder|choices -> presets
+            std::string key = e.folder + "|";
+            for (auto& [c, p] : e.presets) key += c + "=" + p + ";";
+            if (refresh) s_presetCache.clear();
+            auto it = s_presetCache.find(key);
+            if (it == s_presetCache.end()) it = s_presetCache.emplace(key, cafe::graphicPackPresets(e.folder, e.presets)).first;
+            for (const auto& cat : it->second) {
+                if (cat.presets.size() < 2) continue;
+                ImGui::PushID(cat.category.c_str());
+                rowBegin(("    " + (cat.category.empty() ? std::string("Preset") : cat.category)).c_str(), nullptr);
+                int idx = 0;
+                for (size_t k = 0; k < cat.presets.size(); k++) if (cat.presets[k] == cat.active) idx = (int)k;
+                std::vector<const char*> names;
+                for (auto& p : cat.presets) names.push_back(p.c_str());
+                if (combo("##preset", &idx, names.data(), (int)names.size())) e.presets[cat.category] = cat.presets[idx];
+                rowEnd();
+                ImGui::PopID();
+            }
+        }
         if (info && info->hasCodePatches) {
             ImGui::PushFont(g_fonts.small);
-            ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-            ImGui::TextWrapped("This mod also has Cemu code patches, which aren't supported yet. Its file replacements still load.");
+            ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
+            ImGui::TextWrapped("Has code patches: these are built into the game code. After turning this mod on or off or changing its presets, run setup.bat -Regenerate (or cafe-recomp with --mods).");
             ImGui::PopStyleColor();
             ImGui::PopFont();
             ImGui::Dummy(ImVec2(0, 6 * g_scale));

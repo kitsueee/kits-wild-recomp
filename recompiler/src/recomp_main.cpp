@@ -1,5 +1,7 @@
+#include <map>
 // cafe-recomp <file.rpx> <out-dir> [hooks.txt] [--patch <pack dir>]... [--preset <pack/category>=<preset>]... [--var <$name>=<value>]...
 // hooks.txt lists guest function addresses (hex, one per line, '#' comments) that get a runtime entry hook.
+// --mods adds the code patches of the enabled mods in a mods folder (see addModPatches).
 // --patch applies a Cemu-style code patch pack (rules.txt + patch_*.asm, e.g. FPS++) from the user's own disk.
 #include "codegen.h"
 #include "patches.h"
@@ -63,20 +65,86 @@ std::vector<recomp::CodegenOptions::MemoryWrite> applyTextWrites(rpx::Module& m,
 
 } // namespace
 
+// --mods <folder> [--settings <settings.ini>]: every enabled mod in the folder that has code patches (*.asm or
+// patches.txt) is applied like --patch, with the graphic pack presets chosen in the game's Mods menu. Without a
+// settings file, every mod with code patches is used with its default presets.
+void addModPatches(const std::string& modsDir, const std::string& settingsPath, recomp::PatchOptions& po) {
+    namespace fs = std::filesystem;
+    auto trim = [](std::string s) {
+        size_t b = s.find_first_not_of(" \t\r\n"), e = s.find_last_not_of(" \t\r\n");
+        return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+    };
+    struct Mod { std::string folder; bool on = true; std::map<std::string, std::string> presets; };
+    std::vector<Mod> mods;
+    bool haveSettings = false;
+    if (!settingsPath.empty()) {
+        std::ifstream in(settingsPath);
+        std::string line, section;
+        while (std::getline(in, line)) {
+            line = trim(line);
+            if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+            if (line.front() == '[' && line.back() == ']') { section = trim(line.substr(1, line.size() - 2)); continue; }
+            if (section != "mods" || line.rfind("mod", 0) != 0) continue;
+            size_t eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            std::string raw = trim(line.substr(eq + 1));
+            size_t bar = raw.find('|');
+            if (bar == std::string::npos) continue;
+            Mod m;
+            std::string state = trim(raw.substr(0, bar));
+            m.on = !(state == "off" || state == "false" || state == "0");
+            m.folder = trim(raw.substr(bar + 1));
+            if (size_t bar2 = m.folder.find('|'); bar2 != std::string::npos) {
+                std::stringstream ps(m.folder.substr(bar2 + 1));
+                m.folder = trim(m.folder.substr(0, bar2));
+                std::string item;
+                while (std::getline(ps, item, ';')) {
+                    size_t e2 = item.find('=');
+                    if (e2 != std::string::npos) m.presets[trim(item.substr(0, e2))] = trim(item.substr(e2 + 1));
+                }
+            }
+            mods.push_back(m);
+            haveSettings = true;
+        }
+        if (!haveSettings) printf("mods: no [mods] list in %s, using every mod with code patches\n", settingsPath.c_str());
+    }
+    std::error_code ec;
+    if (!haveSettings)
+        for (auto& e : fs::directory_iterator(modsDir, ec)) if (e.is_directory(ec)) mods.push_back({e.path().filename().string(), true, {}});
+    for (auto& m : mods) {
+        const fs::path dir = fs::path(modsDir) / m.folder;
+        bool hasPatches = false;
+        for (auto& e : fs::directory_iterator(dir, ec)) {
+            std::string ext = e.path().extension().string();
+            for (auto& c : ext) c = (char)tolower((unsigned char)c);
+            if (ext == ".asm" || e.path().filename() == "patches.txt") hasPatches = true;
+        }
+        if (!hasPatches) continue;
+        if (!m.on) { printf("mods: %s is off, its code patches are skipped\n", m.folder.c_str()); continue; }
+        printf("mods: code patches from %s\n", m.folder.c_str());
+        po.packDirs.push_back(dir.string());
+        for (auto& [cat, name] : m.presets) po.presetChoice[m.folder + "/" + cat] = name;
+    }
+}
+
 int main(int argc, char** argv) {
     std::vector<std::string> pos;
     recomp::PatchOptions po;
+    std::string modsDir, settingsPath;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i], k, v;
-        if ((a == "--patch" || a == "--preset" || a == "--var") && i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); return 2; }
+        if ((a == "--patch" || a == "--preset" || a == "--var" || a == "--mods" || a == "--settings") && i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); return 2; }
         if (a == "--patch") po.packDirs.push_back(argv[++i]);
+        else if (a == "--mods") modsDir = argv[++i];
+        else if (a == "--settings") settingsPath = argv[++i];
         else if (a == "--preset") { if (!splitEq(argv[++i], k, v)) { fprintf(stderr, "--preset wants pack/category=preset\n"); return 2; } po.presetChoice[k] = v; }
         else if (a == "--var") { if (!splitEq(argv[++i], k, v)) { fprintf(stderr, "--var wants $name=value\n"); return 2; } po.varOverrides[k] = strtod(v.c_str(), nullptr); }
         else pos.push_back(a);
     }
+    if (!modsDir.empty()) addModPatches(modsDir, settingsPath, po);
     if (pos.size() < 2) {
         fprintf(stderr, "usage: cafe-recomp <file.rpx> <out-dir> [hooks.txt] [--patch <pack dir>]... "
-                        "[--preset <pack/category>=<preset>]... [--var <$name>=<value>]...\n");
+                        "[--preset <pack/category>=<preset>]... [--var <$name>=<value>]... [--mods <mods folder> [--settings <settings.ini>]]\n");
         return 2;
     }
     try {

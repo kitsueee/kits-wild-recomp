@@ -344,6 +344,7 @@ std::atomic<uint64_t> g_photoCamCalls{0};
 std::atomic<uint32_t> g_frozenFw{0};      // framework object whose FPS++ speed field we set; 0 = not frozen
 std::atomic<uint32_t> g_frozenSavedBits{0};
 std::atomic<uint64_t> g_gameFrames{0};    // game frames seen (031FA880)
+std::atomic<PPCContext*> g_frameCtx{nullptr};   // the frame thread's guest context (for the stall report)
 uint64_t g_framesSeen = 0;
 std::chrono::steady_clock::time_point g_framesAt{};
 void photoUnfreeze() {
@@ -383,6 +384,7 @@ void photoModeSetInput(const PhotoInput& in) {
         g_photoOn = false;
         g_photoGen++;
         log(Log::Warn, "photo mode: the game stopped running frames while frozen; unfroze it and left photo mode");
+        stallReport(g_frameCtx.load());
     }
 }
 }
@@ -405,6 +407,7 @@ struct PhotoCam {
 } g_photo;
 void photoFramework(uint8_t* base, uint32_t fw) {
     cafe::g_gameFrames.fetch_add(1, std::memory_order_relaxed);
+    cafe::g_frameCtx.store(cafe::currentGuestContext(), std::memory_order_relaxed);
     const bool want = cafe::photoModeOn() && cafe::fpsPatchActive();
     if (want) {
         if (!cafe::g_frozenFw.load()) {

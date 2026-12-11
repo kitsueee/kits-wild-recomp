@@ -257,6 +257,31 @@ static void guestBacktrace(PPCContext& ctx, const char* what) {
     }
     log(Log::Info, "[bt] %s: %s", what, line.c_str());
 }
+// Stall report (photo mode watchdog): which imports a stuck thread keeps calling, and where its guest stack is.
+namespace cafe {
+void stallReport(PPCContext* frameCtx) {
+    std::thread([frameCtx] {
+        std::vector<uint32_t> before;
+        if (g_importCalls) for (auto& c : *g_importCalls) before.push_back(c.load());
+        if (frameCtx) {
+            log(Log::Info, "stall report: frame thread lr %08X sp %08X", frameCtx->lr, frameCtx->r[1]);
+            guestBacktrace(*frameCtx, "frame thread");
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (frameCtx) guestBacktrace(*frameCtx, "frame thread, 1 s later");
+        if (!g_importCalls) return;
+        std::vector<std::pair<uint32_t, size_t>> v;
+        for (size_t k = 0; k < before.size(); k++) {
+            const uint32_t d = (*g_importCalls)[k].load() - before[k];
+            if (d) v.push_back({d, k});
+        }
+        std::sort(v.rbegin(), v.rend());
+        log(Log::Info, "stall report: system calls in the next second (%zu kinds):", v.size());
+        for (size_t i = 0; i < v.size() && i < 15; i++) log(Log::Info, "  %8u %s", v[i].first, g_importNames[v[i].second].c_str());
+    }).detach();
+}
+}
+
 static void initGuestBacktraceFilterImpl() {
     const char* env = getenv("CAFE_BT");
     if (!env) return;
