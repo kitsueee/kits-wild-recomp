@@ -46,6 +46,16 @@ int g_targetCol = -9999, g_targetRow = -9999;   // slot the mouse was last over 
 void menuPointer(bool held, bool hasPos, float mx, float my, bool leftClick, bool rightClick) {
     std::lock_guard lk(g_mutex);
     if (!held) { g_targetCol = g_targetRow = -9999; return; }
+    {   // diagnostics: log the highlight x/y and the item index whenever they change while the pointer is held
+        static float s_lx = NAN, s_ly = NAN;
+        static uint32_t s_li = 0xFFFFFFFF;
+        float rx = rdf(kHighlight), ry = rdf(kHighlight + 4);
+        uint32_t ri; memcpy(&ri, gptr(0x439A42E0), 4); ri = __builtin_bswap32(ri);
+        if (rx != s_lx || ry != s_ly || ri != s_li) {
+            log(Log::Info, "inventory pointer: highlight x %.1f y %.1f, item index %u, mouse %.0f,%.0f", rx, ry, ri, mx, my);
+            s_lx = rx; s_ly = ry; s_li = ri;
+        }
+    }
     if (rightClick) { g_steps.push_back({0, 0, kB}); return; }
     float x, y;
     const bool ok = highlight(x, y);
