@@ -8,16 +8,18 @@ A static recompilation of the **Wii U version** of *The Legend of Zelda: Breath 
 
 ## Status
 
-**Progress: 74 of 89 checklist items done (83%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
+**Progress: 76 of 92 checklist items done (83%).** The percentage counts checklist items, not effort: the remaining items (especially the renderer) are much larger than the finished ones.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each session.
 
-Current state: the game boots straight to the title screen and runs in a Vulkan window, with sound, controller/keyboard input and 1:1 mouse look. Work is now on getting in-game rendering fully correct and on high frame rates.
+Current state: the game is playable on Windows from title screen to open world, with sound, controller/keyboard input, 1:1 mouse look, high frame rates through the built-in FPS++, and Cemu mods (including code patches). Work now is on frame rate in busy areas, accuracy, and finishing touches.
 
 What works today:
+- **Setup:** double-click `setup.bat`: it asks for your own game dump, builds everything and starts the game; `play.bat` starts it afterwards (see Quick start).
 - **Graphics:** Cemu's renderer on Vulkan, internal resolution up to 4K, fast pipeline compiling, colour adjustments, optional FPS/draw-call overlay.
 - **Sound:** the game's audio mixer (from Cemu) played through XAudio2, with volume, mute and mute-in-background.
-- **Input:** controllers (Wii U button layout by position, adjustable sticks), rebindable keyboard and mouse buttons, and 1:1 mouse look in both directions.
+- **Input:** controllers (Wii U button layout by position, adjustable sticks), rebindable keyboard and mouse buttons, 1:1 mouse look in both directions, and a mouse cursor in the inventory.
+- **Photo mode and screenshots:** P for a free camera (first version: the world slows to a near stop with FPS++), F12 saves a PNG.
 - **Settings menu (F1):** display, colour, graphics, mouse, mods, overlay, audio and controls. Saved to `settings.ini`, which can also be edited while the game runs.
 - **Mods:** Cemu graphic packs and BCML output in a `mods/` folder: file replacements, texture rules, replacement shaders, presets and code patches.
 - **High frame rates:** the included FPS++ pack (from the Cemu community, CC0) can be built into the game at recompile time (see below). Busy areas currently run at about 70-115 fps, limited by the GPU emulation thread; making that lighter is the current work.
@@ -25,6 +27,7 @@ What works today:
 ### Project setup
 - [x] Project skeleton and CMake build (Windows and Linux)
 - [x] Windows toolchain verified (Visual Studio 2022, clang-cl, Ninja)
+- [x] One-step setup on Windows (`setup.bat` / `play.bat`)
 - [x] Game files read from your own dump in the project's `game/` folder (base, update, DLC; ignored by git); no emulator needed
 
 ### Step 1: Loader
@@ -66,7 +69,7 @@ What works today:
 - [ ] Thread priority and core scheduling accuracy
 - [x] Audio output (`snd_core`/AX voice mixing, Cemu's AX implementation)
 - [x] Movie playback (`h264`): Cemu's h264 library with Android's libavc decoder (needs a test run)
-- [x] GamePad input mapped to keyboard / controller (buttons and sticks; touch and motion not yet)
+- [x] GamePad input mapped to keyboard / controller (buttons and sticks; motion sensor reports a still GamePad like Cemu)
 - [ ] Touch screen and gyro (optional)
 - [ ] Wii Remote / Pro Controller (optional)
 - [ ] amiibo (optional)
@@ -96,6 +99,8 @@ What works today:
 - [x] Mouse look, left/right: raw input, exact angle per count (camera controller hook)
 - [x] Inventory cursor: the highlight follows the mouse on the item pages, click = A, right click = B (shown automatically while the inventory is open)
 - [ ] System tab with the mouse (option number found each run; calibration needs work)
+- [x] Screenshot key (F12, PNG)
+- [ ] Photo mode: free camera works; freezing the world can still hang the game during combat
 - [x] Mouse look up/down (steers the game's own camera; slight delay)
 - [x] Instant 1:1 up/down: the mouse sets the camera's own pitch angle directly
 - [ ] Mouse look checked in special camera modes (aiming, gliding, horse)
@@ -138,7 +143,7 @@ What works today:
 
 ## Controls
 
-The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and others) maps by button label: A is A, B is B, and so on. LB/RB are L/R, the triggers are ZL/ZR, View/Select is −, Menu/Start is +.
+The game sees a Wii U GamePad. A controller (Xbox, PlayStation, Switch Pro and others) maps by button position, like the Wii U and Cemu: bottom face button = B, right = A, left = Y, top = X (switch to "by label" in F1 > Controls). The bumpers are L/R, the triggers are ZL/ZR, View/Select/− is −, Menu/Start/+ is +. Stick dead zone and full range are adjustable on the same page.
 
 Keyboard and mouse buttons are rebindable in **Settings (F1) > Controls** (saved in `settings.ini` `[controls]`). Defaults:
 
