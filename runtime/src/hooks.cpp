@@ -400,6 +400,7 @@ std::atomic<bool> g_eyeValid{false};
 std::atomic<bool> g_orbitSeenThisFrame{false};
 std::atomic<bool> g_orbitOnScreen{true};
 int g_orbitMissFrames = 0;
+float g_orbitBestD2 = 1e30f;   // closest view camera to the follow camera's eye this frame
 struct PhotoCam {
     uint32_t gen = 0;
     bool active = false;
@@ -542,15 +543,25 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
             const float dx = rdf(base, ctx.r[3] + 52) - g_eyeX.load(std::memory_order_relaxed);
             const float dy = rdf(base, ctx.r[3] + 56) - g_eyeY.load(std::memory_order_relaxed);
             const float dz = rdf(base, ctx.r[3] + 60) - g_eyeZ.load(std::memory_order_relaxed);
-            if (dx * dx + dy * dy + dz * dz < 1.0f) g_orbitSeenThisFrame = true;
+            // the follow camera's final eye can sit a few metres from the controller's eye (climbing, aiming a
+            // throw), so allow 6 m; cutscene cameras are almost always further away
+            const float d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < g_orbitBestD2) g_orbitBestD2 = d2;
+            if (d2 < 6.0f * 6.0f) g_orbitSeenThisFrame = true;
         }
         photoCamera(base, ctx.r[3]);
         return false;
     }
     if (address == 0x031FA880) {
         // once per frame: the orbit camera counts as on screen after one frame with it, off after 3 frames without
+        const bool was = g_orbitOnScreen.load();
         if (g_orbitSeenThisFrame.exchange(false)) { g_orbitMissFrames = 0; g_orbitOnScreen = true; }
         else if (++g_orbitMissFrames >= 3) g_orbitOnScreen = false;
+        if (was != g_orbitOnScreen.load())
+            cafe::log(cafe::Log::Info, "mouse look: %s (closest view camera %.1f m from the follow camera)",
+                      g_orbitOnScreen.load() ? "follow camera back on screen" : "another camera on screen, mouse ignored",
+                      g_orbitBestD2 < 1e30f ? std::sqrt(g_orbitBestD2) : -1.0f);
+        g_orbitBestD2 = 1e30f;
         photoFramework(base, ctx.r[3]);
         return false;
     }
