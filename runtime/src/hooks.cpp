@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <chrono>
 #include <mutex>
+#include <unordered_map>
+#include <thread>
 
 namespace cafe {
 
@@ -369,6 +371,43 @@ std::atomic<uint64_t> g_gameFrames{0};    // game frames seen (031FA880)
 std::atomic<PPCContext*> g_frameCtx{nullptr};   // the frame thread's guest context (for the stall report)
 uint64_t g_framesSeen = 0;
 std::chrono::steady_clock::time_point g_framesAt{};
+// Frame thread hot spots: a background thread samples the frame thread's last call site (ctx.lr) 500 times a
+// second; the status log lists where it spent most of its time. Shows what makes a slow frame slow.
+std::mutex g_hotMutex;
+std::unordered_map<uint32_t, uint32_t> g_hotCounts;
+uint32_t g_hotTotal = 0;
+void hotSamplerStart() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        std::thread([] {
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::microseconds(2000));
+                PPCContext* c = g_frameCtx.load(std::memory_order_relaxed);
+                if (!c) continue;
+                const uint32_t lr = c->lr;
+                std::lock_guard lk(g_hotMutex);
+                g_hotCounts[lr]++;
+                g_hotTotal++;
+            }
+        }).detach();
+    });
+}
+std::string frameHotspotsTake() {
+    std::lock_guard lk(g_hotMutex);
+    if (!g_hotTotal) return {};
+    std::vector<std::pair<uint32_t, uint32_t>> v(g_hotCounts.begin(), g_hotCounts.end());
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
+    std::string out;
+    char buf[48];
+    for (size_t i = 0; i < v.size() && i < 8; i++) {
+        snprintf(buf, sizeof buf, " %08X %.0f%%", v[i].first, 100.0 * v[i].second / g_hotTotal);
+        out += buf;
+    }
+    g_hotCounts.clear();
+    g_hotTotal = 0;
+    return out;
+}
+
 void photoUnfreeze() {
     const uint32_t fw = g_frozenFw.exchange(0);
     if (!fw) return;
@@ -436,6 +475,7 @@ struct PhotoCam {
 void photoFramework(uint8_t* base, uint32_t fw) {
     cafe::g_gameFrames.fetch_add(1, std::memory_order_relaxed);
     cafe::g_frameCtx.store(cafe::currentGuestContext(), std::memory_order_relaxed);
+    cafe::hotSamplerStart();
     const bool want = cafe::photoModeOn() && cafe::fpsPatchActive();
     if (want) {
         if (!cafe::g_frozenFw.load()) {

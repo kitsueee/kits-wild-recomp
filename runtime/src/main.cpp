@@ -231,6 +231,8 @@ int main(int argc, char** argv) {
                 lastStatus = std::chrono::steady_clock::now();
                 log(Log::Info, "status: %s", gpuStatusLine().c_str());
                 log(Log::Info, "waits (frame thread first, last 5 s):%s", waitProfileTake(5.0).c_str());
+                if (std::string hot = frameHotspotsTake(); !hot.empty())
+                    log(Log::Info, "frame thread, where it was (last call site, share of samples):%s", hot.c_str());
                 auto& pm = performanceMonitor;
                 uint32 prevCycle = (pm.cycleIndex + PERFORMANCE_MONITOR_TRACK_CYCLES - 1) % PERFORMANCE_MONITOR_TRACK_CYCLES;
                 log(Log::Info, "gpu: %u frames, %u draws in the last second; shaders compiled VS %u PS %u GS %u",
