@@ -569,6 +569,13 @@ namespace H264
 
 	void H264DoFrameOutputCallback(H264Context* ctx, H264DecoderBackend::DecodeResult& decodeResult)
 	{
+		{	// recomp: movie diagnostics
+			static std::atomic<int> s_n{0};
+			const int n = s_n++;
+			if (n < 3 || n % 600 == 0)
+				cemuLog_log(LogType::Force, "h264: output #{} frame {} {}x{} buffer {:08x} callback {:08x}", n, decodeResult.hasFrame ? 1 : 0,
+					decodeResult.frameWidth, decodeResult.frameHeight, memory_getVirtualOffsetFromPointer(decodeResult.imageOutput), ctx->Param.outputFunc.GetMPTR());
+		}
 		sint32 outputFrameCount = 1;
 
 		cemu_assert(outputFrameCount < 8);
@@ -656,6 +663,13 @@ namespace H264
 			{
 				return 0x400; // error (figure out exact error code. Bit 0x80 indicates presence of frame?)
 			}
+		}
+		{	// recomp: movie diagnostics
+			static std::atomic<int> s_n{0};
+			const int n = s_n++;
+			if (n < 3 || n % 600 == 0)
+				cemuLog_log(LogType::Force, "h264: execute #{} input {} bytes, output buffer {:08x}, buffered {}", n, (uint32)ctx->BitStream.length,
+					memory_getVirtualOffsetFromPointer(imageOutput), ctx->Param.outputPerFrame == 0 ? 1 : 0);
 		}
 		// feed data to backend
 		session->QueueForDecode((uint8*)ctx->BitStream.ptr.GetPtr(), ctx->BitStream.length, ctx->BitStream.timestamp, imageOutput);

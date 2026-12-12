@@ -111,6 +111,20 @@ namespace H264
 		{
 			// copy image data outside of lock since its an expensive operation
 			CopyImageToResultBuffer((uint8*)s_dec_op.s_disp_frm_buf.pv_y_buf, (uint8*)s_dec_op.s_disp_frm_buf.pv_u_buf, (uint8*)m_decodedSliceArray[s_dec_op.u4_ts].result.imageOutput, s_dec_op);
+			{	// recomp: movie diagnostics: average brightness of a row in the middle, decoder side and in the game's buffer
+				static std::atomic<int> s_n{0};
+				const int n = s_n++;
+				if (n < 3 || n % 600 == 0)
+				{
+					const uint32 w = s_dec_op.s_disp_frm_buf.u4_y_wd, h = s_dec_op.s_disp_frm_buf.u4_y_ht;
+					const uint8* src = (const uint8*)s_dec_op.s_disp_frm_buf.pv_y_buf + size_t(h / 2) * s_dec_op.s_disp_frm_buf.u4_y_strd;
+					const uint8* dst = (const uint8*)m_decodedSliceArray[s_dec_op.u4_ts].result.imageOutput + size_t(h / 2) * ((w + 0xFF) & ~0xFF);
+					uint64 sa = 0, da = 0;
+					for (uint32 x = 0; x < w; x++) { sa += src[x]; da += dst[x]; }
+					cemuLog_log(LogType::Force, "h264: decoded #{} {}x{} stride {}, middle row brightness: decoder {}, game buffer {}", n, w, h,
+						(uint32)s_dec_op.s_disp_frm_buf.u4_y_strd, w ? sa / w : 0, w ? da / w : 0);
+				}
+			}
 
 			std::unique_lock _l(m_decodeQueueMtx);
 			cemu_assert(s_dec_op.u4_ts < m_decodedSliceArray.size());
