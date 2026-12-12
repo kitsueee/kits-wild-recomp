@@ -471,6 +471,9 @@ HLE_FUNC(vpad, VPADRead) {
             };
             p.rx = toStick(degX);
             p.ry = toStick(-degY);   // mouse up (negative dy) = stick up
+        } else if (!stickMode && ms.enabled && std::fabs(p.ry) < 0.2f) {
+            float ry;
+            if (cafe::mouseLookPitchFallback(ry)) p.ry = ry;
         }
     }
     wrf32(buf + 0x14, p.rx); wrf32(buf + 0x18, p.ry);

@@ -5,6 +5,7 @@ One entry per work session: what changed, what works now, and what's next. Techn
 ## 2026-12-10
 
 ### Fixed
+- Up/down mouse look inside shrines: some cameras set their own up/down angle every frame, so the direct 1:1 angle didn't stick. When a camera keeps overriding it, up/down for that camera goes through the right stick instead.
 - Mouse look no longer turns the camera during cutscenes (it moved an off-screen camera that the game then snapped back): the mouse only steers while the normal follow camera is the one on screen.
 - The GamePad's motion sensor now reads as a GamePad held still (orientation and tilt like Cemu reports without motion controls) instead of all zeros.
 - **Mods with code patches that call into the middle of a game function** (e.g. the BotW Randomizer's one-line patch) crashed while loading: when that code returned past the function, the recompiled code carried on as if it had come back normally. Such patched calls now check where they returned to.

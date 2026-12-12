@@ -279,6 +279,13 @@ PitchState g_pitch;
 bool g_mouseOn = false;
 std::atomic<float> g_pitchTarget{0.0f}, g_pitchGame{0.0f};
 std::atomic<bool> g_pitchValid{false};
+// Some cameras (e.g. inside shrines) keep setting the up/down angle themselves every frame, so a direct write
+// doesn't stick. If the game overrides our angle 8 frames running, that camera gets up/down through the right
+// stick instead (speed-based), until a different camera controller takes over.
+std::atomic<bool> g_pitchStickFallback{false};
+uint32_t g_fallbackCtl = 0;
+int g_pitchFights = 0;
+std::atomic<float> g_pitchStickDeg{0};
 
 void cameraQueuePitch(float mouseDegrees) { g_pitch.pendingDeg += mouseDegrees; }
 
@@ -299,6 +306,21 @@ void cameraApplyPitch(uint8_t* base, uint32_t ctl) {
 
 namespace cafe {
 // VPADRead: right-stick up/down that steers the game's camera to the mouse's elevation (0 when nothing to do).
+// VPADRead: right-stick up/down for cameras that ignore a direct angle (see g_pitchStickFallback)
+bool mouseLookPitchFallback(float& ry) {
+    if (!g_pitchStickFallback.load()) { g_pitchStickDeg = 0; return false; }
+    static auto s_last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::fmin(std::fmax(std::chrono::duration<float>(now - s_last).count(), 1.0f / 500.0f), 0.1f);
+    s_last = now;
+    const float deg = g_pitchStickDeg.exchange(0.0f);
+    if (deg == 0.0f) return false;
+    const float v = deg / (150.0f * dt);
+    const float a = std::fmin(0.2f + std::fabs(v) * 0.8f, 1.0f);
+    ry = v > 0 ? -a : a;   // mouse up (negative) = stick up
+    return true;
+}
+
 bool mouseLookPitchStick(float& ry) {
     (void)ry;
     return false;   // up/down now sets the game's angle directly (see ppcEntryHook)
@@ -620,12 +642,26 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
                         s_dbgDy = 0;
                     }
                 }
-                if (looksLikeOrbitController(base, ctl)) {
+                if (ctl != g_fallbackCtl) { g_fallbackCtl = ctl; g_pitchFights = 0; g_pitchStickFallback = false; }
+                if (g_pitchStickFallback.load() && looksLikeOrbitController(base, ctl)) {
+                    float deg = dy * cafe::mouseDegreesPerCount(s_mouse);
+                    if (s_mouse.invertY) deg = -deg;
+                    g_pitchStickDeg = g_pitchStickDeg.load() + deg;   // VPADRead turns it into right-stick up/down
+                    g_pitchValid = false;
+                } else if (looksLikeOrbitController(base, ctl)) {
                     const float game = rdf(base, ctl + 13800);
                     float deg = dy * cafe::mouseDegreesPerCount(s_mouse);    // mouse down = eye up = look down
                     if (s_mouse.invertY) deg = -deg;
                     bool valid = g_pitchValid.load();
-                    if (valid && std::fabs(game - g_pitchGame.load()) > 4.0f) valid = false;   // the game moved it
+                    if (valid && std::fabs(game - g_pitchGame.load()) > 4.0f) {   // the game moved it
+                        valid = false;
+                        if (deg != 0.0f && ++g_pitchFights >= 8) {
+                            g_pitchStickFallback = true;
+                            cafe::log(cafe::Log::Info, "mouse look: camera %08X keeps setting its own up/down angle (%.1f); using the right stick for up/down", ctl, game);
+                        }
+                    } else if (valid) {
+                        g_pitchFights = 0;
+                    }
                     if (valid || deg != 0.0f) {
                         float target = (valid ? g_pitchTarget.load() : game) + deg;
                         target = std::fmin(std::fmax(target, -70.0f), 80.0f);
