@@ -395,6 +395,11 @@ constexpr float kPhotoFrozenFps = 3000.0f;    // FPS++ fixed frame rate while fr
 constexpr float kPhotoMaxDistance = 150.0f;  // metres from where the camera started (the world is only loaded near Link)
 std::atomic<float> g_eyeX{0}, g_eyeY{0}, g_eyeZ{0};   // the orbit camera's eye this frame (02C07C84)
 std::atomic<bool> g_eyeValid{false};
+// Mouse look only steers the orbit camera; during cutscenes (and other scripted cameras) another camera is on
+// screen, so mouse movement would turn an unseen camera that the game then snaps back. Tracked per frame:
+std::atomic<bool> g_orbitSeenThisFrame{false};
+std::atomic<bool> g_orbitOnScreen{true};
+int g_orbitMissFrames = 0;
 struct PhotoCam {
     uint32_t gen = 0;
     bool active = false;
@@ -531,8 +536,24 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
         ctx.r[3] = 0;
         return true;   // skip: the game gets "no entry"
     }
-    if (address == 0x030BF280) { photoCamera(base, ctx.r[3]); return false; }
-    if (address == 0x031FA880) { photoFramework(base, ctx.r[3]); return false; }
+    if (address == 0x030BF280) {
+        // is the orbit camera the one on screen? (a view camera at its eye this frame)
+        if (g_eyeValid.load(std::memory_order_relaxed) && ctx.r[3] >= 0x10000000u && ctx.r[3] < 0x4FFFFF00u) {
+            const float dx = rdf(base, ctx.r[3] + 52) - g_eyeX.load(std::memory_order_relaxed);
+            const float dy = rdf(base, ctx.r[3] + 56) - g_eyeY.load(std::memory_order_relaxed);
+            const float dz = rdf(base, ctx.r[3] + 60) - g_eyeZ.load(std::memory_order_relaxed);
+            if (dx * dx + dy * dy + dz * dz < 1.0f) g_orbitSeenThisFrame = true;
+        }
+        photoCamera(base, ctx.r[3]);
+        return false;
+    }
+    if (address == 0x031FA880) {
+        // once per frame: the orbit camera counts as on screen after one frame with it, off after 3 frames without
+        if (g_orbitSeenThisFrame.exchange(false)) { g_orbitMissFrames = 0; g_orbitOnScreen = true; }
+        else if (++g_orbitMissFrames >= 3) g_orbitOnScreen = false;
+        photoFramework(base, ctx.r[3]);
+        return false;
+    }
     if (address == 0x02C07C84) {
         g_pitchCtl = ctx.r[3];
         if (looksLikeOrbitController(base, ctx.r[3])) {
@@ -553,6 +574,12 @@ bool ppcEntryHook(PPCContext& ctx, uint8_t* base, uint32_t address) {
         // right-stick input instead (see mouseLookStickMode), so leave the mouse movement for it
         if (cafe::photoModeOn()) g_pitchValid = false;   // photo mode has the mouse
         else if (s_mouse.enabled && cafe::mouseLookStickMode()) g_pitchValid = false;
+        else if (s_mouse.enabled && !g_orbitOnScreen.load(std::memory_order_relaxed)) {
+            // a cutscene or other scripted camera is on screen: drop the mouse movement
+            float dx = 0, dy = 0;
+            cafe::mouseLookTake(dx, dy);
+            g_pitchValid = false;
+        }
         else if (s_mouse.enabled) {
             float dx = 0, dy = 0;
             cafe::mouseLookTake(dx, dy);
